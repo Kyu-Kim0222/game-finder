@@ -44,9 +44,32 @@ game-finder/
 │       ├── steam-api.md
 │       └── itad-api.md
 │
-├── src/                      ← ④ 소스 코드 (구현 단계 전까지 비워 둠)
-└── tests/                    ← ④ 테스트 코드 (구현 단계 전까지 비워 둠)
+├── src/                      ← ④ 소스 코드 (Next.js)
+│   ├── app/                  ← 화면과 API 라우트
+│   └── lib/
+│       ├── adapters/         ← 외부 API(Steam, ITAD 등)를 감싸는 모듈
+│       ├── recommend/        ← 필터·추천 점수 계산 (순수 함수 + 테스트)
+│       └── types.ts          ← 공통 타입 (Plan.md 5절 데이터 모델)
+├── scripts/collect/          ← 게임 데이터 수집 스크립트 (GitHub Actions에서 매일 실행)
+├── data/                     ← 수집한 게임 목록 games.json
+├── tests/                    ← ④ 테스트 코드 (Vitest)
+├── .github/workflows/ci.yml  ← 올릴 때마다 린트·타입 검사·테스트·빌드 자동 확인
+├── AGENTS.md                 ← Next.js가 자동으로 만드는 AI 도구용 안내 (수정하지 않음)
+└── package.json 등           ← Next.js 설정 파일
 ```
+
+## 개발 환경 실행 방법
+필요한 것: **Node.js 22 이상**, Git
+
+```bash
+npm install          # 처음 한 번, 필요한 패키지 설치
+npm run dev          # 개발 서버 실행 → 브라우저에서 http://localhost:3000
+npm test             # 테스트 실행
+npm run lint         # 코드 스타일 검사
+npm run typecheck    # 타입 검사
+npm run build        # 배포용 빌드 확인
+```
+API 키가 필요한 기능은 `.env.example`을 복사해 `.env.local`을 만들고 키를 넣어서 씁니다. (`.env.local`은 Git에 올라가지 않습니다)
 
 ## 문서끼리의 연결
 - `Spec.md`의 요구사항 ID(`FR-01` 등) → `features/`의 상세 명세 → `Plan.md`의 설계 → `Tasks.md`의 작업 → 코드와 테스트

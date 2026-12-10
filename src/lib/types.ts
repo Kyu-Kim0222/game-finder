@@ -1,0 +1,72 @@
+// 공통 타입 — plans/Plan.md 5절 "데이터 모델"을 코드로 옮긴 것.
+// Plan이 바뀌면 이 파일도 함께 바꾼다.
+
+/** 멀티 유형 (FR-03, Q-13) */
+export type MultiplayerMode = "onlineCoop" | "onlinePvp" | "local";
+
+/** Steam 평가 요약 (FR-05, FR-05b) */
+export type ReviewSummary = {
+  /** Steam 평가 등급 숫자 (review_score) */
+  score: number;
+  /** Steam 평가 등급 문구 (review_score_desc), 예: "매우 긍정적" */
+  desc: string;
+  positivePercent: number;
+  total: number;
+};
+
+/** data/games.json 의 한 항목. 수집 스크립트(scripts/collect)가 만든다. (ADR-0002) */
+export type Game = {
+  /** Steam 앱 ID — 모든 데이터를 잇는 기준 키 */
+  appid: number;
+  /** 한국어 이름 우선 */
+  name: string;
+  headerImage: string;
+  /** Steam 장르 */
+  genres: string[];
+  multiplayer: {
+    onlineCoop: boolean;
+    onlinePvp: boolean;
+    local: boolean;
+    /** PCGamingWiki 기준 온라인 최대 인원, 모르면 null (ADR-0004) */
+    onlineMaxPlayers: number | null;
+    localMaxPlayers: number | null;
+  };
+  korean: { interface: boolean; subtitles: boolean; audio: boolean };
+  /** Steam 한국 상점 가격(원화) (FR-07, NFR-07) */
+  price: { krw: number; initialKrw: number; discountPercent: number; isFree: boolean };
+  reviews: {
+    all: ReviewSummary;
+    /** 한국어 리뷰 기준, 데이터가 없으면 null */
+    korean: ReviewSummary | null;
+  };
+  /** Metacritic 점수, 없으면 null (ADR-0003) */
+  metacritic: number | null;
+  /** 수집 시각 ISO 문자열 (NFR-04) */
+  updatedAt: string;
+};
+
+/** 브라우저에만 저장하는 사용자 정보 (NFR-05) */
+export type UserProfile = {
+  steamId: string;
+  nickname: string;
+  ownedAppIds: number[];
+  /** 장르별 취향 가중치 (Plan.md 6절) */
+  tasteVector: Record<string, number>;
+};
+
+export type SortOrder = "recommended" | "rating" | "price" | "discount";
+
+/** 검색 조건 (FR-03, specs/features/02-검색-조건.md) */
+export type SearchFilter = {
+  players: number;
+  priceMin: number;
+  priceMax: number;
+  minReviewScore: number;
+  modes: MultiplayerMode[];
+  koreanOnly: boolean;
+  genres: string[];
+  owned: "notOwned" | "owned" | "all";
+  onSaleOnly: boolean;
+  includeUnknownPlayers: boolean;
+  sort: SortOrder;
+};
