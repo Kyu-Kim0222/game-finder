@@ -3,6 +3,8 @@
 
 /** 멀티 유형 (FR-03, Q-13) */
 export type MultiplayerMode = "onlineCoop" | "onlinePvp" | "local";
+/** 플레이 방식: 멀티 유형 + 혼자 하기 (FR-13, ADR-0006) */
+export type PlayMode = MultiplayerMode | "single";
 
 /** Steam 평가 요약 (FR-05, FR-05b) */
 export type ReviewSummary = {
@@ -27,6 +29,8 @@ export type Game = {
   genres: string[];
   /** SteamSpy 사용자 태그 상위 10개 (영어). 취향 분석용 */
   tags: string[];
+  /** Steam 분류 "싱글 플레이어"(2)가 있으면 true (FR-13, ADR-0006) */
+  singleplayer: boolean;
   multiplayer: {
     onlineCoop: boolean;
     onlinePvp: boolean;
@@ -76,7 +80,8 @@ export type SearchFilter = {
   priceMin: number;
   priceMax: number;
   minReviewScore: number;
-  modes: MultiplayerMode[];
+  /** 하나라도 맞으면 포함. "single"만 고르면 인원수는 보지 않는다 */
+  modes: PlayMode[];
   koreanOnly: boolean;
   genres: string[];
   owned: "notOwned" | "owned" | "all";

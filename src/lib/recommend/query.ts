@@ -1,5 +1,5 @@
 // 검색 조건 ↔ 주소창(URL) 변환 (기능 명세 02 4절: 주소를 친구에게 보내면 같은 결과)
-import type { MultiplayerMode, SearchFilter, SortOrder } from "@/lib/types";
+import type { PlayMode, SearchFilter, SortOrder } from "@/lib/types";
 
 /** 가격 슬라이더 끝값. 이 값이면 "상한 없음" */
 export const PRICE_CAP = 100_000;
@@ -18,7 +18,7 @@ export const DEFAULT_FILTER: SearchFilter = {
   sort: "recommended",
 };
 
-const MODES: MultiplayerMode[] = ["onlineCoop", "onlinePvp", "local"];
+const MODES: PlayMode[] = ["single", "onlineCoop", "onlinePvp", "local"];
 const SORTS: SortOrder[] = ["recommended", "rating", "price", "discount"];
 const OWNED = ["notOwned", "owned", "all"] as const;
 
@@ -31,7 +31,7 @@ function int(v: string | null, fallback: number, min: number, max: number) {
 
 export function filterFromParams(p: Params): SearchFilter {
   const d = DEFAULT_FILTER;
-  const modes = (p.get("modes") ?? "").split(",").filter((m): m is MultiplayerMode => MODES.includes(m as MultiplayerMode));
+  const modes = (p.get("modes") ?? "").split(",").filter((m): m is PlayMode => MODES.includes(m as PlayMode));
   const sort = p.get("sort") as SortOrder;
   const owned = p.get("owned") as (typeof OWNED)[number];
   return {

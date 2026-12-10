@@ -2,7 +2,8 @@
 import type { Game } from "@/lib/types";
 import raw from "../../data/games.json";
 
-export const games = raw as unknown as Game[];
+// 싱글 정보(ADR-0006)가 생기기 전에 모은 게임은 다음 수집 전까지 멀티 게임으로만 다룬다
+export const games = (raw as unknown as Game[]).map((g) => ({ ...g, singleplayer: g.singleplayer ?? false }));
 
 export const gamesByAppid = new Map(games.map((g) => [g.appid, g]));
 

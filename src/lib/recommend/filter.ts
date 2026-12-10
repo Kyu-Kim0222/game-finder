@@ -1,5 +1,5 @@
 // 검색 조건 필터 (FR-03, 기능 명세 02). 순수 함수.
-import type { Game, SearchFilter } from "@/lib/types";
+import type { Game, MultiplayerMode, SearchFilter } from "@/lib/types";
 
 /** 선택한 멀티 유형 기준 최대 인원. 모르면 null */
 export function maxPlayersFor(g: Game, modes: SearchFilter["modes"]): number | null {
@@ -11,15 +11,23 @@ export function maxPlayersFor(g: Game, modes: SearchFilter["modes"]): number | n
   return counts.length ? Math.max(...counts) : null;
 }
 
-export function matchesFilter(g: Game, f: SearchFilter, owned: Set<number>): boolean {
-  // 멀티 유형: 하나라도 맞으면
-  if (!f.modes.some((m) => g.multiplayer[m])) return false;
+/** 선택한 플레이 방식 중 멀티 유형만 */
+export const multiModesOf = (modes: SearchFilter["modes"]) =>
+  modes.filter((m): m is MultiplayerMode => m !== "single");
 
-  // 인원: 최대 인원 >= 입력값. 모르면 옵션에 따라 (2명은 멀티 게임이면 항상 가능)
-  const max = maxPlayersFor(g, f.modes);
-  if (max === null) {
-    if (f.players > 2 && !f.includeUnknownPlayers) return false;
-  } else if (max < f.players) return false;
+/** 멀티로 조건에 맞는지: 유형 하나라도 + 인원 (2명은 멀티 게임이면 항상 가능) */
+function matchesMultiplayer(g: Game, f: SearchFilter): boolean {
+  const modes = multiModesOf(f.modes);
+  if (!modes.some((m) => g.multiplayer[m])) return false;
+  const max = maxPlayersFor(g, modes);
+  if (max === null) return f.players <= 2 || f.includeUnknownPlayers;
+  return max >= f.players;
+}
+
+export function matchesFilter(g: Game, f: SearchFilter, owned: Set<number>): boolean {
+  // 플레이 방식: 혼자 하기(싱글)가 맞거나, 멀티 유형·인원이 맞으면 (FR-13, ADR-0006)
+  const singleOk = f.modes.includes("single") && g.singleplayer;
+  if (!singleOk && !matchesMultiplayer(g, f)) return false;
 
   // 가격: 현재 Steam 가격 기준 (Q-17)
   if (g.price.krw < f.priceMin || g.price.krw > f.priceMax) return false;
