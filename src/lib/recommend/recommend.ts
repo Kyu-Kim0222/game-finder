@@ -6,6 +6,7 @@ import { effectiveFilter } from "./query";
 import {
   buildIdf,
   buildTasteVector,
+  type TasteVector,
   dealScore,
   isHistoricalLow,
   ratingScore,
@@ -21,6 +22,8 @@ export type Recommendation = {
   score: number;
   reason: string | null;
   badges: Badge[];
+  /** 여럿이 함께 찾을 때: 이 게임을 가진 사람 이름 (FR-11) */
+  owners?: string[];
 };
 
 export type RecommendResult = {
@@ -100,5 +103,82 @@ export function recommend(
     ownedShelf: offset === 0 ? ownedShelf : [],
     tasteSummary: topFeatures(taste).map(labelOf),
     hint: matched.length === 0 ? relaxHint(games, f, owned) : null,
+  };
+}
+
+// ---- 여럿이 함께 (FR-11, 기능 명세 05 3.5) ----
+
+/** 같이 찾는 사람 한 명: 이름과 보유 게임 */
+export type GroupMember = { name: string; owned: OwnedGame[] };
+/** 보유 조건: 상관없음 / 아무도 안 가진 게임 / 모두 가진 게임 */
+export type GroupOwnership = "any" | "nobodyOwns" | "everyoneOwns";
+
+/** 각자의 취향 벡터를 같은 무게로 평균 낸다 (플레이 시간이 많은 한 명이 다 정하지 않게) */
+export function combineTaste(vectors: TasteVector[]): TasteVector {
+  const out: TasteVector = new Map();
+  const live = vectors.filter((v) => v.size > 0);
+  for (const v of live) for (const [k, x] of v) out.set(k, (out.get(k) ?? 0) + x / live.length);
+  const norm = Math.sqrt([...out.values()].reduce((a, x) => a + x * x, 0));
+  if (norm > 0) for (const [k, x] of out) out.set(k, x / norm);
+  return out;
+}
+
+export function recommendGroup(
+  games: Game[],
+  rawFilter: SearchFilter,
+  members: GroupMember[],
+  ownership: GroupOwnership = "any",
+  offset = 0,
+): RecommendResult {
+  const f = effectiveFilter({ ...rawFilter, owned: "all" });
+  const byAppid = new Map(games.map((g) => [g.appid, g]));
+  const idf = buildIdf(games);
+  const people = members.map((m) => ({
+    name: m.name,
+    owned: new Set(m.owned.map((o) => o.appid)),
+    taste: buildTasteVector(m.owned, byAppid, idf),
+  }));
+  const favorites = people.map((p) => new Set(topFeatures(p.taste, 5)));
+  const taste = combineTaste(people.map((p) => p.taste));
+  const w = taste.size > 0 ? WEIGHTS.withTaste : WEIGHTS.noTaste;
+  const none = new Set<number>();
+  const ownersOf = (g: Game) => people.filter((p) => p.owned.has(g.appid)).map((p) => p.name);
+
+  const score = (g: Game): Recommendation => {
+    const t = tasteScore(taste, g);
+    const fans = t.top ? people.filter((_, i) => favorites[i].has(t.top!)).map((p) => p.name) : [];
+    const label = t.top ? labelOf(t.top) : null;
+    return {
+      game: g,
+      score: w.taste * t.score + w.rating * ratingScore(g) + w.deal * dealScore(g),
+      reason: label ? (fans.length ? `${fans.join("·")}님이 많이 한 '${label}' 게임과 비슷해요` : `모두의 취향('${label}')에 맞아요`) : null,
+      badges: badgesOf(g),
+      owners: ownersOf(g),
+    };
+  };
+
+  const ownershipOk = (g: Game) => {
+    const n = ownersOf(g).length;
+    if (ownership === "nobodyOwns") return n === 0;
+    if (ownership === "everyoneOwns") return people.length > 0 && n === people.length;
+    return true;
+  };
+  const matched = sortItems(games.filter((g) => matchesFilter(g, f, none) && ownershipOk(g)).map(score), f.sort);
+
+  // 모두 가진 게임은 바로 같이 할 수 있으니 따로 보여준다
+  const ownedShelf =
+    ownership !== "everyoneOwns" && people.length >= 2
+      ? sortItems(
+          games.filter((g) => matchesFilter(g, f, none) && ownersOf(g).length === people.length).map(score),
+          "rating",
+        ).slice(0, OWNED_SHELF_SIZE)
+      : [];
+
+  return {
+    total: matched.length,
+    items: matched.slice(offset, offset + PAGE_SIZE),
+    ownedShelf: offset === 0 ? ownedShelf : [],
+    tasteSummary: topFeatures(taste).map(labelOf),
+    hint: matched.length === 0 ? relaxHint(games, f, none) : null,
   };
 }

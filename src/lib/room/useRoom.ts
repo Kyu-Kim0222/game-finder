@@ -4,13 +4,32 @@
 // 참여자: 임의 Peer ID로 방장에게 접속해 hello/pick만 보낸다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { DataConnection, Peer as PeerType } from "peerjs";
+import type { OwnedGame } from "@/lib/types";
 import { initialRoom, roomReducer, type RoomAction, type RoomState } from "./state";
 
 const PREFIX = "gamefinder-room-";
 export const hostPeerId = (code: string) => `${PREFIX}${code}`;
 
 /** 참여자 → 방장 */
-type ToHost = { t: "hello"; clientId: string; name: string } | { t: "pick"; appid: number };
+/** 방에서 쓰는 Steam 정보: 닉네임 + 보유 게임 (보유 목록은 방장 브라우저에만 간다) */
+export type RoomSteam = { nickname: string; owned: OwnedGame[] };
+type ToHost =
+  | { t: "hello"; clientId: string; name: string }
+  | { t: "pick"; appid: number }
+  | { t: "steam"; steam: RoomSteam | null };
+const MAX_OWNED = 20_000;
+
+function cleanSteam(x: unknown): RoomSteam | null {
+  const v = x as RoomSteam | null;
+  if (!v || typeof v.nickname !== "string" || !Array.isArray(v.owned)) return null;
+  return {
+    nickname: v.nickname.slice(0, 40),
+    owned: v.owned
+      .filter((o) => Number.isInteger(o?.appid))
+      .slice(0, MAX_OWNED)
+      .map((o) => ({ appid: o.appid, minutes: Number(o.minutes) || 0, minutes2w: Number(o.minutes2w) || 0 })),
+  };
+}
 /** 방장 → 참여자 */
 type ToMember = { t: "state"; state: RoomState };
 
@@ -19,6 +38,7 @@ export type RoomStatus = "connecting" | "open" | "notFound" | "hostLeft" | "take
 const storage = () => (typeof window === "undefined" ? null : window.sessionStorage);
 const hostKey = (code: string) => `room:${code}:host`;
 const stateKey = (code: string) => `room:${code}:state`;
+const steamKey = (code: string) => `room:${code}:steam`;
 
 export const markHost = (code: string) => storage()?.setItem(hostKey(code), "1");
 export const isHostTab = (code: string) => storage()?.getItem(hostKey(code)) === "1";
@@ -54,6 +74,17 @@ export function useRoom(code: string, host: boolean, name: string | null) {
   const stateRef = useRef<RoomState | null>(null);
   const conns = useRef(new Map<string, { conn: DataConnection; clientId: string | null }>());
   const hostConn = useRef<DataConnection | null>(null);
+  /** 방장만: 참여자 ID → Steam 보유 게임 */
+  const steamById = useRef(new Map<string, RoomSteam>());
+
+  const saveSteam = useCallback(() => {
+    try {
+      storage()?.setItem(steamKey(code), JSON.stringify([...steamById.current]));
+    } catch {
+      /* 저장 공간이 모자라면 새로고침 때만 다시 연결하면 된다 */
+    }
+  }, [code]);
+
 
   // 방장: 상태를 바꾸고 저장하고 모두에게 보낸다
   const apply = useCallback(
@@ -70,6 +101,17 @@ export function useRoom(code: string, host: boolean, name: string | null) {
     [code],
   );
 
+  /** 방장: Steam 연결을 반영 (목록은 내 브라우저에, 요약만 모두에게) */
+  const setSteam = useCallback(
+    (id: string, steam: RoomSteam | null) => {
+      if (steam) steamById.current.set(id, steam);
+      else steamById.current.delete(id);
+      saveSteam();
+      apply({ type: "linkSteam", id, steam: steam ? { nickname: steam.nickname, games: steam.owned.length } : null });
+    },
+    [saveSteam, apply],
+  );
+
   useEffect(() => {
     if (!name) return;
     let cancelled = false;
@@ -82,6 +124,12 @@ export function useRoom(code: string, host: boolean, name: string | null) {
       setStatus("connecting");
 
       if (host) {
+        try {
+          const saved = storage()?.getItem(steamKey(code));
+          if (saved) steamById.current = new Map(JSON.parse(saved) as [string, RoomSteam][]);
+        } catch {
+          /* 무시 */
+        }
         const restored = loadHostState(code);
         stateRef.current = restored ?? initialRoom(code);
         setState(stateRef.current);
@@ -103,6 +151,8 @@ export function useRoom(code: string, host: boolean, name: string | null) {
               apply({ type: "join", id: entry.clientId, name: String(msg.name ?? "") });
             } else if (msg?.t === "pick" && entry.clientId && Number.isInteger(msg.appid)) {
               apply({ type: "pick", id: entry.clientId, appid: msg.appid });
+            } else if (msg?.t === "steam" && entry.clientId) {
+              setSteam(entry.clientId, cleanSteam(msg.steam));
             }
           });
           const gone = () => {
@@ -156,7 +206,7 @@ export function useRoom(code: string, host: boolean, name: string | null) {
       hostConn.current = null;
       peer?.destroy();
     };
-  }, [code, host, name, attempt, apply, myId]);
+  }, [code, host, name, attempt, apply, myId, setSteam]);
 
   /** 방장은 바로 반영, 참여자는 방장에게 보낸다 */
   const pick = useCallback(
@@ -167,7 +217,24 @@ export function useRoom(code: string, host: boolean, name: string | null) {
     [host, apply, myId],
   );
 
+  /** 내 Steam 연결/해제: 방장은 바로, 참여자는 방장에게 보낸다 */
+  const linkSteam = useCallback(
+    (steam: RoomSteam | null) => {
+      if (host) setSteam(myId, steam);
+      else hostConn.current?.send({ t: "steam", steam } satisfies ToHost);
+    },
+    [host, myId, setSteam],
+  );
+
+  /** 방장만: 접속 중이고 Steam을 연결한 사람들의 이름과 보유 게임 */
+  const steamLists = useCallback(() => {
+    const members = stateRef.current?.members ?? [];
+    return members
+      .filter((m) => m.online && steamById.current.has(m.id))
+      .map((m) => ({ id: m.id, name: m.name, owned: steamById.current.get(m.id)!.owned }));
+  }, []);
+
   const reconnect = useCallback(() => setAttempt((a) => a + 1), []);
 
-  return { state, status, myId, apply, pick, reconnect };
+  return { state, status, myId, apply, pick, linkSteam, steamLists, reconnect };
 }

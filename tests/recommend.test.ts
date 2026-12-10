@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { recommend } from "@/lib/recommend/recommend";
+import { combineTaste, recommend, recommendGroup } from "@/lib/recommend/recommend";
 import { matchesFilter, maxPlayersFor } from "@/lib/recommend/filter";
 import { DEFAULT_FILTER, PRICE_CAP, filterFromParams, filterToParams, effectiveFilter } from "@/lib/recommend/query";
 import { buildIdf, buildTasteVector, isHistoricalLow, wilsonLowerBound, worthWaiting } from "@/lib/recommend/score";
@@ -151,5 +151,39 @@ describe("추천 (FR-04, FR-10)", () => {
     const r = recommend([makeGame({ price: { krw: 35_000 } })], { ...DEFAULT_FILTER, priceMax: 30_000 });
     expect(r.total).toBe(0);
     expect(r.hint).toContain("40,000원");
+  });
+});
+
+describe("여럿이 함께 (FR-11)", () => {
+  const survival = makeGame({ appid: 21, tags: ["Survival"], genres: ["어드벤처"] });
+  const puzzle = makeGame({ appid: 22, tags: ["Puzzle"], genres: ["캐주얼"] });
+  const horror = makeGame({ appid: 23, tags: ["Horror"], genres: ["액션"] });
+  const newSurvival = makeGame({ appid: 24, tags: ["Survival"], genres: ["어드벤처"] });
+  const newPuzzle = makeGame({ appid: 25, tags: ["Puzzle"], genres: ["캐주얼"] });
+  const games = [survival, puzzle, horror, newSurvival, newPuzzle];
+  const a = { name: "가", owned: [{ appid: 21, minutes: 6000, minutes2w: 0 }, { appid: 23, minutes: 60, minutes2w: 0 }] };
+  const b = { name: "나", owned: [{ appid: 22, minutes: 6000, minutes2w: 0 }, { appid: 23, minutes: 60, minutes2w: 0 }] };
+
+  it("각자의 취향을 같은 무게로 합친다", () => {
+    const v = combineTaste([new Map([["Survival", 1]]), new Map([["Puzzle", 1]]), new Map()]);
+    expect(v.get("Survival")).toBeCloseTo(v.get("Puzzle")!);
+  });
+
+  it("가진 사람을 알려주고, 추천 이유에 누구 취향인지 쓴다", () => {
+    const r = recommendGroup(games, DEFAULT_FILTER, [a, b]);
+    const s = r.items.find((i) => i.game.appid === 24)!;
+    expect(s.reason).toContain("가님이 많이 한 '생존'");
+    expect(r.items.find((i) => i.game.appid === 23)?.owners).toEqual(["가", "나"]);
+  });
+
+  it("보유 조건: 아무도 안 가진 게임 / 모두 가진 게임", () => {
+    const nobody = recommendGroup(games, DEFAULT_FILTER, [a, b], "nobodyOwns");
+    expect(nobody.items.map((i) => i.game.appid).sort()).toEqual([24, 25]);
+    const every = recommendGroup(games, DEFAULT_FILTER, [a, b], "everyoneOwns");
+    expect(every.items.map((i) => i.game.appid)).toEqual([23]);
+  });
+
+  it("모두 가진 게임은 따로 보여준다", () => {
+    expect(recommendGroup(games, DEFAULT_FILTER, [a, b]).ownedShelf.map((i) => i.game.appid)).toEqual([23]);
   });
 });
