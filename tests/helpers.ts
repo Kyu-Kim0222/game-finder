@@ -15,6 +15,7 @@ export function makeGame(over: Partial<Omit<Game, "multiplayer" | "price" | "rev
     headerImage: "",
     genres: ["액션"],
     tags: [],
+    singleplayer: false,
     korean: { supported: true, audio: false },
     metacritic: null,
     itad: null,

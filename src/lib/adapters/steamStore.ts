@@ -5,6 +5,7 @@ const BASE = "https://store.steampowered.com/api/appdetails";
 
 /** 멀티 관련 Steam 분류 ID (docs/research/steam-api.md 3절) */
 export const CATEGORY = {
+  singleplayer: 2,
   multiplayer: 1,
   coop: 9,
   onlineCoop: 38,
@@ -115,5 +116,6 @@ export function modesFromCategories(ids: number[]) {
     if (has(CATEGORY.pvp)) onlinePvp = true;
     if (!onlineCoop && !onlinePvp && has(CATEGORY.multiplayer)) onlinePvp = true;
   }
-  return { onlineCoop, onlinePvp, local, anyMultiplayer };
+  const singleplayer = has(CATEGORY.singleplayer);
+  return { onlineCoop, onlinePvp, local, anyMultiplayer, singleplayer };
 }

@@ -1,10 +1,11 @@
 "use client";
 // 검색 조건 (기능 명세 02)
-import type { MultiplayerMode, SearchFilter, SortOrder } from "@/lib/types";
+import type { PlayMode, SearchFilter, SortOrder } from "@/lib/types";
 import { REVIEW_LEVELS } from "@/lib/recommend/constants";
 import { DEFAULT_FILTER, PRICE_CAP, isValidFilter } from "@/lib/recommend/query";
 
-const MODES: { value: MultiplayerMode; label: string }[] = [
+const MODES: { value: PlayMode; label: string }[] = [
+  { value: "single", label: "혼자 하기(싱글)" },
   { value: "onlineCoop", label: "온라인 협동" },
   { value: "onlinePvp", label: "온라인 대전" },
   { value: "local", label: "로컬(한 화면)" },
@@ -33,6 +34,8 @@ const chip = (on: boolean) =>
 export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch }: Props) {
   const set = (patch: Partial<SearchFilter>) => onChange({ ...f, ...patch });
   const valid = isValidFilter(f);
+  // 혼자 하기만 고르면 인원수는 보지 않는다 (FR-13)
+  const soloOnly = f.modes.length > 0 && f.modes.every((m) => m === "single");
 
   return (
     <form
@@ -43,9 +46,19 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
       className="flex flex-col gap-5 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
     >
       <div className="grid gap-5 sm:grid-cols-2">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-semibold">인원수: {f.players >= 16 ? "16명 이상" : `${f.players}명`}</span>
-          <input type="range" min={2} max={16} value={f.players} onChange={(e) => set({ players: Number(e.target.value) })} />
+        <label className={`flex flex-col gap-1 text-sm ${soloOnly ? "opacity-40" : ""}`}>
+          <span className="font-semibold">
+            인원수: {soloOnly ? "혼자" : f.players >= 16 ? "16명 이상" : `${f.players}명`}
+            {soloOnly && <span className="font-normal text-zinc-500"> (혼자 하기만 고르면 인원수는 보지 않아요)</span>}
+          </span>
+          <input
+            type="range"
+            min={2}
+            max={16}
+            value={f.players}
+            disabled={soloOnly}
+            onChange={(e) => set({ players: Number(e.target.value) })}
+          />
         </label>
         <label className="flex flex-col gap-1 text-sm">
           <span className="font-semibold">최소 평가</span>
@@ -90,7 +103,9 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
           {!valid && f.priceMin > f.priceMax && <p className="text-rose-600">가격 범위를 확인해 주세요</p>}
         </fieldset>
         <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
-          <legend className="font-semibold">멀티 유형</legend>
+          <legend className="font-semibold">
+            플레이 방식 <span className="font-normal text-zinc-500">(하나라도 맞으면 보여줘요)</span>
+          </legend>
           <div className="flex flex-wrap gap-2">
             {MODES.map((m) => (
               <button type="button" key={m.value} className={chip(f.modes.includes(m.value))} onClick={() => set({ modes: toggle(f.modes, m.value) })}>
@@ -98,7 +113,7 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
               </button>
             ))}
           </div>
-          {f.modes.length === 0 && <p className="text-rose-600">멀티 유형을 하나 이상 골라 주세요</p>}
+          {f.modes.length === 0 && <p className="text-rose-600">플레이 방식을 하나 이상 골라 주세요</p>}
         </fieldset>
         {genres.length > 0 && (
           <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">

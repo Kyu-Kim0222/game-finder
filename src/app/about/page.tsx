@@ -10,7 +10,7 @@ export default function AboutPage() {
         ← 처음으로
       </Link>
       <h1 className="text-2xl font-bold">게임 찾아줘 소개</h1>
-      <p>친구들과 함께 할 멀티플레이 게임을 인원수·가격·평가로 찾고, 판매처별 가격과 역대 최저가를 알려주는 개인 비상업 프로젝트예요.</p>
+      <p>친구들과 함께 할 멀티플레이 게임(그리고 혼자 할 싱글 게임)을 인원수·가격·평가로 찾고, 판매처별 가격과 역대 최저가를 알려주는 개인 비상업 프로젝트예요.</p>
       <h2 className="text-lg font-bold">데이터 출처</h2>
       <ul className="list-disc space-y-1 pl-5">
         <li>
@@ -23,7 +23,7 @@ export default function AboutPage() {
           <b>PCGamingWiki</b>: 게임별 최대 멀티 인원. 콘텐츠는 CC BY-NC-SA 라이선스를 따르고, 게임 상세 화면에 문서 링크를 표시해요.
         </li>
         <li>
-          <b>SteamSpy</b>: 멀티 게임 후보 목록과 사용자 태그.
+          <b>SteamSpy</b>: 멀티·싱글 게임 후보 목록과 사용자 태그.
         </li>
         <li>
           <b>Metacritic</b> 점수는 Steam 상점 정보에 포함된 값을 보여줘요.

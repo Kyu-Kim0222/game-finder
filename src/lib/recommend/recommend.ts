@@ -1,7 +1,7 @@
 // 추천 결과 만들기 (FR-04, FR-10, 기능 명세 03). 순수 함수.
 import type { Game, OwnedGame, SearchFilter } from "@/lib/types";
 import { OWNED_SHELF_SIZE, PAGE_SIZE, WEIGHTS, labelOf } from "./constants";
-import { matchesFilter } from "./filter";
+import { matchesFilter, multiModesOf } from "./filter";
 import { effectiveFilter } from "./query";
 import {
   buildIdf,
@@ -55,7 +55,7 @@ function relaxHint(games: Game[], f: SearchFilter, owned: Set<number>): string |
     const n = games.filter((g) => matchesFilter(g, relaxed, owned)).length;
     if (n > 0) return `가격 상한을 ${(relaxed.priceMax).toLocaleString("ko-KR")}원까지 올리면 ${n}개가 있어요`;
   }
-  if (f.players > 2) {
+  if (f.players > 2 && multiModesOf(f.modes).length > 0) {
     const n = games.filter((g) => matchesFilter(g, { ...f, includeUnknownPlayers: true }, owned)).length;
     if (n > 0) return `"인원 정보 없는 게임도 보기"를 켜면 ${n}개가 있어요`;
   }

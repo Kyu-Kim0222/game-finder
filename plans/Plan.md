@@ -51,6 +51,7 @@ type Game = {
   name: string;               // 한국어 이름 우선
   headerImage: string;
   genres: string[];           // Steam 장르
+  singleplayer: boolean;      // Steam 분류 "싱글 플레이어"(2) (FR-13, ADR-0006)
   multiplayer: {
     onlineCoop: boolean; onlinePvp: boolean; local: boolean;   // Steam 분류
     onlineMaxPlayers: number | null;  // PCGamingWiki, 없으면 null
@@ -69,12 +70,12 @@ type Game = {
 // 사용자 브라우저에만 저장
 type UserProfile = { steamId: string; nickname: string; ownedAppIds: number[]; tasteVector: Record<string, number> };
 type SearchFilter = { players: number; priceMin: number; priceMax: number; minReviewScore: number;
-  modes: ('onlineCoop'|'onlinePvp'|'local')[]; koreanOnly: boolean; genres: string[];
+  modes: ('single'|'onlineCoop'|'onlinePvp'|'local')[];  // 'single'은 인원 조건 없이 singleplayer로 판단 koreanOnly: boolean; genres: string[];
   owned: 'notOwned'|'owned'|'all'; onSaleOnly: boolean; includeUnknownPlayers: boolean; sort: 'recommended'|'rating'|'price'|'discount' };
 ```
 
 ## 6. 추천 로직
-1. **필터:** SearchFilter 조건으로 거름. 인원: `max(onlineMaxPlayers, 선택한 유형의 최대 인원) >= players`.
+1. **필터:** SearchFilter 조건으로 거름. 플레이 방식: `("single" 선택 && singleplayer) || (멀티 유형 하나라도 맞음 && 인원 조건)`. 인원: `max(onlineMaxPlayers, 선택한 유형의 최대 인원) >= players` (멀티 쪽에만 적용).
 2. **취향 점수 (0~1, Steam 연동 시):**
    - 보유 게임마다 가중치 = log(1 + 총 플레이 시간(시간)) + 최근 2주 플레이 보너스
    - 장르별로 가중치를 더해 취향 벡터를 만들고 정규화
@@ -86,7 +87,8 @@ type SearchFilter = { players: number; priceMin: number; priceMax: number; minRe
 6. **추천 이유 문구:** 취향 벡터에서 가장 크게 기여한 장르로 생성
 
 ## 7. 데이터 수집 파이프라인 (ADR-0002)
-1. SteamSpy 태그로 멀티 게임 후보를 모은다 (ADR-0005). 최대 인원은 PCGamingWiki 문서 원문에서 읽는다 (ADR-0004).
+1. SteamSpy 태그로 멀티 게임 후보(최대 1,500개)와 싱글 게임 후보("Singleplayer" 태그, 최대 1,000개)를 따로 모아 합친다 (ADR-0005, ADR-0006). 최대 인원은 PCGamingWiki 문서 원문에서 읽는다 (ADR-0004).
+   - 하루 상세 수집 400개 (약 1시간). 싱글 정보가 없는 예전 데이터부터 다시 모은다.
 2. 각 게임의 Steam 상점 정보(한국 지역)와 리뷰 요약(전체, 한국어)을 가져온다 (매일).
    - 요청 사이에 쉬는 시간을 둬서 Steam 요청 제한을 지킨다. 한 번에 다 못 하면 오래된 것부터 나눠서 갱신.
 3. 리뷰 100개 미만, DLC, 판매 중지 게임은 뺀다.
@@ -126,3 +128,4 @@ tests/
 - 2026-12-10: 뼈대 작성
 - 2026-12-10: v0.2 — 스택·아키텍처·데이터 모델·추천 로직·수집 파이프라인·화면 목록 작성
 - 2026-12-10: 수집 파이프라인에 SteamSpy 후보 목록 반영 (ADR-0005)
+- 2026-12-10: 싱글 게임 추천 반영 — 데이터 모델·필터·수집 (ADR-0006)

@@ -7,7 +7,10 @@ export const won = (n: number) => (n === 0 ? "무료" : `₩${n.toLocaleString("
 export const compact = (n: number) =>
   n >= 10_000 ? `${(n / 10_000).toFixed(n >= 100_000 ? 0 : 1)}만` : n.toLocaleString("ko-KR");
 
+export const hasMultiplayer = (g: Game) => g.multiplayer.onlineCoop || g.multiplayer.onlinePvp || g.multiplayer.local;
+
 export function playersText(g: Game): string {
+  if (!hasMultiplayer(g)) return "혼자 하는 게임 (싱글 전용)";
   const parts: string[] = [];
   const on = g.multiplayer.onlineMaxPlayers;
   if (on) parts.push(on > SERVER_SCALE_PLAYERS ? `온라인 최대 ${on}명 (서버 기준)` : `온라인 최대 ${on}명`);
@@ -23,6 +26,7 @@ export function koreanReviewText(g: Game): string {
 
 export function modeBadges(g: Game): string[] {
   const b: string[] = [];
+  if (g.singleplayer) b.push("싱글");
   if (g.multiplayer.onlineCoop) b.push("온라인 협동");
   if (g.multiplayer.onlinePvp) b.push("온라인 대전");
   if (g.multiplayer.local) b.push("로컬");

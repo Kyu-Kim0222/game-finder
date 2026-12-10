@@ -42,6 +42,27 @@ describe("필터 (FR-03)", () => {
     expect(matchesFilter(g, f({ owned: "owned" }), new Set([500]))).toBe(true);
   });
 
+  it("혼자 하기(싱글): 인원수와 상관없이 싱글 게임만 (FR-13)", () => {
+    const soloOnly = makeGame({ singleplayer: true, multiplayer: { onlineCoop: false, onlineMaxPlayers: null } });
+    const both = makeGame({ singleplayer: true, multiplayer: { onlineCoop: true, onlineMaxPlayers: 2 } });
+    const multiOnly = makeGame({ singleplayer: false, multiplayer: { onlineCoop: true, onlineMaxPlayers: 8 } });
+    const solo = f({ modes: ["single"], players: 8 });
+    expect([soloOnly, both, multiOnly].filter((g) => matchesFilter(g, solo, none))).toEqual([soloOnly, both]);
+  });
+
+  it("싱글 + 멀티를 같이 고르면 둘 중 하나만 맞아도 포함, 멀티 쪽은 인원 기준 유지", () => {
+    const soloOnly = makeGame({ singleplayer: true, multiplayer: { onlineCoop: false, onlineMaxPlayers: null } });
+    const smallCoop = makeGame({ singleplayer: false, multiplayer: { onlineCoop: true, onlineMaxPlayers: 2 } });
+    const bigCoop = makeGame({ singleplayer: false, multiplayer: { onlineCoop: true, onlineMaxPlayers: 4 } });
+    const mixed = f({ modes: ["single", "onlineCoop"], players: 4 });
+    expect([soloOnly, smallCoop, bigCoop].filter((g) => matchesFilter(g, mixed, none))).toEqual([soloOnly, bigCoop]);
+  });
+
+  it("기본 조건(멀티)에서는 싱글 전용 게임이 나오지 않는다", () => {
+    const soloOnly = makeGame({ singleplayer: true, multiplayer: { onlineCoop: false, onlineMaxPlayers: null } });
+    expect(matchesFilter(soloOnly, f(), none)).toBe(false);
+  });
+
   it("가격 끝값은 상한 없음", () => {
     const g = makeGame({ price: { krw: 150_000 } });
     expect(matchesFilter(g, f({ priceMax: PRICE_CAP }), none)).toBe(true);
@@ -49,6 +70,11 @@ describe("필터 (FR-03)", () => {
 });
 
 describe("주소창 변환", () => {
+  it("혼자 하기도 주소창에 담긴다", () => {
+    const p = filterToParams({ ...DEFAULT_FILTER, modes: ["single", "local"] });
+    expect(filterFromParams(p).modes).toEqual(["single", "local"]);
+  });
+
   it("왕복하면 같은 조건", () => {
     const filter: SearchFilter = { ...DEFAULT_FILTER, players: 6, genres: ["RPG", "액션"], koreanOnly: true, modes: ["local"], sort: "price" };
     expect(filterFromParams(filterToParams(filter))).toEqual(filter);

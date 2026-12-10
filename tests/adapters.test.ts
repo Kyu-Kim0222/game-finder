@@ -42,7 +42,8 @@ describe("Steam 상점 appdetails", () => {
     expect(modesFromCategories([1, 49])).toMatchObject({ onlinePvp: true, onlineCoop: false });
     expect(modesFromCategories([1])).toMatchObject({ onlinePvp: true, anyMultiplayer: true });
     expect(modesFromCategories([1, 24])).toMatchObject({ local: true, onlinePvp: false });
-    expect(modesFromCategories([2])).toMatchObject({ anyMultiplayer: false });
+    expect(modesFromCategories([2])).toMatchObject({ anyMultiplayer: false, singleplayer: true });
+    expect(modesFromCategories([1, 38])).toMatchObject({ singleplayer: false });
   });
 
   it("실패 응답은 null", () => {
