@@ -36,7 +36,17 @@ export default function PrivacyPage() {
         보관할 수 있어요.
       </p>
 
-      <h2 className="text-lg font-bold">5. 문의</h2>
+      <h2 className="text-lg font-bold">5. 같이 고르기 방</h2>
+      <ul className="list-disc space-y-1 pl-5">
+        <li>방에서 입력한 닉네임과 고른 게임은 방장 브라우저에만 있고, 서버에 저장하지 않아요. 방장이 창을 닫으면 사라져요.</li>
+        <li>
+          방은 브라우저끼리 직접 연결(WebRTC)해서 동작해요. 이때 같은 방 사람끼리 서로의 IP 주소가 보일 수 있고, 연결을 이어 주는 PeerJS 공개 서버가 접속
+          ID를 볼 수 있어요. 아는 친구하고만 링크를 나눠 주세요.
+        </li>
+        <li>닉네임은 다음에 다시 쓰도록 브라우저(localStorage)에 저장돼요.</li>
+      </ul>
+
+      <h2 className="text-lg font-bold">6. 문의</h2>
       <p>
         <a className="underline" href="https://github.com/Kyu-Kim0222/game-finder/issues" target="_blank" rel="noopener">
           GitHub 이슈

@@ -1,0 +1,357 @@
+"use client";
+// 같이 고르기 방 화면 (기능 명세 05): 참여자 목록 → (방장) 후보 찾기 → 각자 고르기 → 구슬 추첨
+// sessionStorage·localStorage를 쓰므로 브라우저에서만 그린다 (RoomLoader가 ssr: false로 불러온다)
+import { useCallback, useMemo, useState } from "react";
+import Link from "next/link";
+import type { RecommendResult } from "@/lib/recommend/recommend";
+import type { SearchFilter } from "@/lib/types";
+import { DEFAULT_FILTER, filterFromParams, filterToParams } from "@/lib/recommend/query";
+import { playersText, won } from "@/lib/format";
+import { MAX_SOLO_PICKS, isSolo, pickersByGame, type RoomGame, type RoomState } from "@/lib/room/state";
+import { isHostTab, savedHostQuery, useRoom, type RoomStatus } from "@/lib/room/useRoom";
+import { FilterForm } from "./FilterForm";
+import { MarbleRace } from "./MarbleRace";
+
+const NAME_KEY = "gf.roomName";
+
+export default function Room({ code, genres }: { code: string; genres: string[] }) {
+  const [host] = useState(() => isHostTab(code));
+  const [name, setName] = useState<string | null>(null);
+  if (!name) return <NameForm host={host} onDone={setName} />;
+  return <RoomView code={code} genres={genres} host={host} name={name} />;
+}
+
+function NameForm({ host, onDone }: { host: boolean; onDone: (n: string) => void }) {
+  const [value, setValue] = useState(() => localStorage.getItem(NAME_KEY) ?? "");
+  return (
+    <form
+      className="mx-auto flex w-full max-w-sm flex-col gap-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = value.trim().slice(0, 12);
+        if (!n) return;
+        localStorage.setItem(NAME_KEY, n);
+        onDone(n);
+      }}
+    >
+      <h2 className="text-lg font-bold">{host ? "방을 만들었어요" : "같이 고르기 방에 들어가요"}</h2>
+      <label className="flex flex-col gap-1 text-sm">
+        닉네임 (친구들에게 보여요)
+        <input
+          autoFocus
+          maxLength={12}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+          placeholder="예: 토끼"
+        />
+      </label>
+      <button disabled={!value.trim()} className="rounded-lg bg-violet-600 py-2.5 font-bold text-white hover:bg-violet-700 disabled:opacity-40">
+        {host ? "시작하기" : "들어가기"}
+      </button>
+    </form>
+  );
+}
+
+function toRoomGame(r: RecommendResult["items"][number]): RoomGame {
+  const g = r.game;
+  return {
+    appid: g.appid,
+    name: g.name,
+    headerImage: g.headerImage,
+    priceKrw: g.price.krw,
+    discountPercent: g.price.discountPercent,
+    reviewDesc: g.reviews.all.desc,
+    playersText: playersText(g),
+  };
+}
+
+const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
+
+function RoomView({ code, genres, host, name }: { code: string; genres: string[]; host: boolean; name: string }) {
+  const { state, status, myId, apply, pick, reconnect } = useRoom(code, host, name);
+  // 방장이 새로고침하면 저장된 조건을 다시 보여준다
+  const [filter, setFilter] = useState<SearchFilter>(() => {
+    const q = host ? savedHostQuery(code) : "";
+    return q ? filterFromParams(new URLSearchParams(q)) : DEFAULT_FILTER;
+  });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [finished, setFinished] = useState<{ round: number; order: number[] } | null>(null);
+  const [copied, setCopied] = useState(false);
+
+  const round = state?.spin?.round ?? 0;
+  const order = finished?.round === round ? finished.order : null;
+
+  const search = async () => {
+    const query = filterToParams(filter).toString();
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/recommend", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ query }),
+      });
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error);
+      const items = (body as RecommendResult).items.map(toRoomGame);
+      if (items.length === 0) setError((body as RecommendResult).hint ?? "조건에 맞는 게임이 없어요");
+      apply({ type: "setCandidates", query, candidates: items });
+    } catch (e) {
+      setError(e instanceof Error && e.message ? e.message : "검색에 실패했어요");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onFinish = useCallback(
+    (o: number[]) => {
+      setFinished({ round, order: o });
+      if (host) apply({ type: "finish" });
+    },
+    [host, apply, round],
+  );
+
+  const invite = `${window.location.origin}/room/${code}`;
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(invite);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      window.prompt("이 주소를 친구에게 보내 주세요", invite);
+    }
+  };
+
+  if (status === "notFound") return <Notice title="방을 찾을 수 없어요" body="방장이 창을 닫았거나 코드가 틀렸어요. 방장에게 링크를 다시 받아 주세요." />;
+  if (status === "taken") return <Notice title="이 방은 다른 창에서 열려 있어요" body="방장 창은 하나만 열 수 있어요. 다른 창을 닫고 새로고침해 주세요." />;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <section className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h1 className="text-2xl font-bold">같이 고르기 방</h1>
+            <p className="text-sm text-zinc-500">
+              방 코드 <b className="font-mono text-zinc-900 dark:text-zinc-100">{code}</b>
+              {host && " · 내가 방장이에요. 이 창을 닫으면 방이 끝나요"}
+            </p>
+          </div>
+          <button onClick={copy} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700">
+            {copied ? "복사했어요!" : "🔗 초대 링크 복사"}
+          </button>
+        </div>
+        <StatusLine status={status} onRetry={reconnect} />
+        {state && <Members state={state} myId={myId} />}
+      </section>
+
+      {host && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-lg font-bold">1. 조건 정하고 후보 찾기 <span className="text-sm font-normal text-zinc-500">(방장)</span></h2>
+          <FilterForm filter={filter} genres={genres} linked={false} busy={busy} onChange={setFilter} onSearch={search} />
+          {error && <p className="text-rose-600">{error}</p>}
+        </section>
+      )}
+
+      {state && <Candidates state={state} myId={myId} host={host} onPick={pick} />}
+
+      {host && state && (state.phase === "picking" || state.phase === "done") && state.candidates.length > 0 && (
+        <SpinButton state={state} onStart={() => apply({ type: "startSpin", seed: randomSeed() })} />
+      )}
+
+      {state?.spin && (state.phase === "spinning" || state.phase === "done") && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-lg font-bold">3. 구슬 추첨 {state.spin.round > 1 && <span className="text-sm font-normal text-zinc-500">({state.spin.round}번째)</span>}</h2>
+          <MarbleRace key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />
+          {order && <Result state={state} order={order} host={host} apply={apply} />}
+        </section>
+      )}
+    </div>
+  );
+}
+
+function Notice({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mx-auto flex max-w-md flex-col gap-3 rounded-xl border p-6 text-center">
+      <h1 className="text-xl font-bold">{title}</h1>
+      <p className="text-zinc-600 dark:text-zinc-400">{body}</p>
+      <Link href="/room" className="rounded-lg bg-violet-600 py-2 font-bold text-white">
+        새 방 만들기
+      </Link>
+    </div>
+  );
+}
+
+function StatusLine({ status, onRetry }: { status: RoomStatus; onRetry: () => void }) {
+  if (status === "open") return null;
+  const text: Record<RoomStatus, string> = {
+    connecting: "연결하는 중…",
+    open: "",
+    notFound: "",
+    taken: "",
+    hostLeft: "방장과 연결이 끊겼어요.",
+    error: "연결에 문제가 생겼어요. 회사·학교 네트워크에서는 브라우저끼리 직접 연결이 막힐 수 있어요.",
+  };
+  return (
+    <p className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+      {text[status]}
+      {(status === "hostLeft" || status === "error") && (
+        <button onClick={onRetry} className="rounded border border-current px-2 py-0.5">
+          다시 연결
+        </button>
+      )}
+    </p>
+  );
+}
+
+function Members({ state, myId }: { state: RoomState; myId: string }) {
+  return (
+    <ul className="flex flex-wrap gap-2" aria-label="참여자">
+      {state.members.map((m) => {
+        const picked = (state.picks[m.id] ?? []).length > 0;
+        return (
+          <li
+            key={m.id}
+            className={`flex items-center gap-1 rounded-full border px-3 py-1 text-sm ${m.online ? "border-zinc-300 dark:border-zinc-700" : "border-dashed text-zinc-400"}`}
+          >
+            {m.host && <span title="방장">👑</span>}
+            <span className={m.id === myId ? "font-bold" : ""}>{m.name}</span>
+            {m.id === myId && <span className="text-xs text-zinc-500">(나)</span>}
+            {!m.online && <span className="text-xs">나감</span>}
+            {state.phase === "picking" && m.online && (
+              <span className={`text-xs ${picked ? "text-emerald-600" : "text-zinc-500"}`}>{picked ? "✓ 골랐어요" : "고르는 중"}</span>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Candidates({ state, myId, host, onPick }: { state: RoomState; myId: string; host: boolean; onPick: (appid: number) => void }) {
+  const pickers = useMemo(() => pickersByGame(state), [state]);
+  if (state.candidates.length === 0) {
+    return host ? null : (
+      <p className="rounded-lg border border-dashed p-6 text-center text-zinc-600 dark:text-zinc-400">방장이 조건을 정하고 후보를 찾는 중이에요…</p>
+    );
+  }
+  const mine = state.picks[myId] ?? [];
+  const canPick = state.phase === "picking";
+  const solo = isSolo(state);
+  return (
+    <section className="flex flex-col gap-2">
+      <h2 className="text-lg font-bold">
+        2. 하고 싶은 게임 고르기{" "}
+        <span className="text-sm font-normal text-zinc-500">
+          {solo ? `(혼자일 땐 최대 ${MAX_SOLO_PICKS}개까지 골라서 추첨할 수 있어요)` : "(한 명당 하나, 다시 누르면 바꿔요)"}
+        </span>
+      </h2>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {state.candidates.map((g) => {
+          const picked = mine.includes(g.appid);
+          const who = pickers.get(g.appid) ?? [];
+          return (
+            <div
+              key={g.appid}
+              className={`flex flex-col overflow-hidden rounded-xl border bg-white dark:bg-zinc-900 ${picked ? "border-violet-500 ring-2 ring-violet-500" : "border-zinc-200 dark:border-zinc-800"}`}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- Steam 이미지 */}
+              {g.headerImage && <img src={g.headerImage} alt="" className="aspect-[460/215] w-full object-cover" loading="lazy" />}
+              <div className="flex flex-1 flex-col gap-1 p-3 text-sm">
+                <Link href={`/game/${g.appid}`} target="_blank" className="font-semibold hover:underline">
+                  {g.name}
+                </Link>
+                <p className="text-zinc-600 dark:text-zinc-400">👥 {g.playersText}</p>
+                <p>
+                  {g.reviewDesc} ·{" "}
+                  {g.discountPercent > 0 && <span className="font-bold text-lime-600">-{g.discountPercent}% </span>}
+                  <b>{won(g.priceKrw)}</b>
+                </p>
+                {who.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    {who.map((n, i) => (
+                      <span key={`${n}${i}`} className="rounded-full bg-violet-100 px-2 py-0.5 text-xs text-violet-900 dark:bg-violet-900/40 dark:text-violet-100">
+                        {n}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <button
+                  disabled={!canPick}
+                  onClick={() => onPick(g.appid)}
+                  className={`mt-auto rounded-lg py-2 font-bold disabled:opacity-40 ${picked ? "bg-violet-600 text-white" : "border border-violet-600 text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950"}`}
+                >
+                  {picked ? "✓ 골랐어요" : "이거 할래요"}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {!host && canPick && <p className="text-sm text-zinc-500">다 고르면 방장이 추첨을 시작해요.</p>}
+    </section>
+  );
+}
+
+function SpinButton({ state, onStart }: { state: RoomState; onStart: () => void }) {
+  const balls = Object.values(state.picks).reduce((n, p) => n + p.length, 0);
+  const waiting = state.members.filter((m) => m.online && !(state.picks[m.id] ?? []).length).map((m) => m.name);
+  return (
+    <div className="sticky bottom-3 z-10 flex flex-col items-center gap-1 rounded-xl bg-white/90 p-3 shadow-lg backdrop-blur dark:bg-zinc-900/90">
+      {waiting.length > 0 && <p className="text-sm text-zinc-500">아직 안 고른 사람: {waiting.join(", ")}</p>}
+      <button
+        disabled={balls === 0}
+        onClick={() => {
+          if (waiting.length > 0 && !window.confirm(`${waiting.join(", ")}님이 아직 안 골랐어요. 그래도 시작할까요?`)) return;
+          onStart();
+        }}
+        className="w-full max-w-sm rounded-lg bg-violet-600 py-3 text-base font-bold text-white hover:bg-violet-700 disabled:opacity-40"
+      >
+        {state.phase === "done" ? `🎲 같은 선택으로 다시 추첨 (구슬 ${balls}개)` : `🎲 추첨 시작 (구슬 ${balls}개)`}
+      </button>
+    </div>
+  );
+}
+
+function Result({ state, order, host, apply }: { state: RoomState; order: number[]; host: boolean; apply: ReturnType<typeof useRoom>["apply"] }) {
+  const balls = state.spin?.balls ?? [];
+  const win = balls[order[0]];
+  if (!win) return null;
+  const game = state.candidates.find((g) => g.appid === win.appid);
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border-2 border-violet-500 p-4">
+      <p className="text-sm font-bold text-violet-700 dark:text-violet-300">🎉 오늘 같이 할 게임</p>
+      <div className="flex flex-wrap items-center gap-4">
+        {/* eslint-disable-next-line @next/next/no-img-element -- Steam 이미지 */}
+        {win.headerImage && <img src={win.headerImage} alt="" className="w-56 rounded-lg" />}
+        <div className="flex flex-col gap-1">
+          <p className="text-2xl font-bold">{win.name}</p>
+          <p className="text-sm text-zinc-500">{win.by}님이 고른 게임</p>
+          {game && (
+            <p className="text-sm">
+              {game.playersText} · {won(game.priceKrw)}
+            </p>
+          )}
+          <Link href={`/game/${win.appid}`} target="_blank" className="mt-1 self-start rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700">
+            최저가 보러 가기 ↗
+          </Link>
+        </div>
+      </div>
+      <ol className="list-decimal pl-5 text-sm text-zinc-600 dark:text-zinc-400">
+        {order.map((i) => (
+          <li key={i}>
+            {balls[i].name} <span className="text-zinc-400">({balls[i].by})</span>
+          </li>
+        ))}
+      </ol>
+      {host && (
+        <div className="flex flex-wrap gap-2">
+          <button onClick={() => apply({ type: "resetPicks" })} className="rounded-lg border px-4 py-2 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            다시 고르기
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

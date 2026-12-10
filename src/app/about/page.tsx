@@ -26,6 +26,9 @@ export default function AboutPage() {
           <b>SteamSpy</b>: 멀티·싱글 게임 후보 목록과 사용자 태그.
         </li>
         <li>
+          <b>PeerJS</b>: 같이 고르기 방에서 브라우저끼리 연결을 이어 주는 공개 서버(MIT 라이선스 라이브러리).
+        </li>
+        <li>
           <b>Metacritic</b> 점수는 Steam 상점 정보에 포함된 값을 보여줘요.
         </li>
       </ul>

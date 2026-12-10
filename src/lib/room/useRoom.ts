@@ -1,0 +1,173 @@
+"use client";
+// 같이 고르기 방의 브라우저끼리 연결 (ADR-0007). 방장 브라우저가 상태의 기준이다.
+// 방장: Peer ID = gamefinder-room-<코드>, 참여자 요청을 roomReducer로 반영하고 상태 전체를 모두에게 보낸다.
+// 참여자: 임의 Peer ID로 방장에게 접속해 hello/pick만 보낸다.
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { DataConnection, Peer as PeerType } from "peerjs";
+import { initialRoom, roomReducer, type RoomAction, type RoomState } from "./state";
+
+const PREFIX = "gamefinder-room-";
+export const hostPeerId = (code: string) => `${PREFIX}${code}`;
+
+/** 참여자 → 방장 */
+type ToHost = { t: "hello"; clientId: string; name: string } | { t: "pick"; appid: number };
+/** 방장 → 참여자 */
+type ToMember = { t: "state"; state: RoomState };
+
+export type RoomStatus = "connecting" | "open" | "notFound" | "hostLeft" | "taken" | "error";
+
+const storage = () => (typeof window === "undefined" ? null : window.sessionStorage);
+const hostKey = (code: string) => `room:${code}:host`;
+const stateKey = (code: string) => `room:${code}:state`;
+
+export const markHost = (code: string) => storage()?.setItem(hostKey(code), "1");
+export const isHostTab = (code: string) => storage()?.getItem(hostKey(code)) === "1";
+
+/** 탭마다 고정된 참여자 ID (새로고침해도 같은 사람으로 본다) */
+function clientId(): string {
+  const s = storage();
+  let id = s?.getItem("room:clientId");
+  if (!id) {
+    id = `c${Math.floor(Math.random() * 1e12).toString(36)}${Date.now().toString(36)}`;
+    s?.setItem("room:clientId", id);
+  }
+  return id;
+}
+
+/** 방장이 새로고침했을 때 저장된 검색 조건 */
+export const savedHostQuery = (code: string) => loadHostState(code)?.query ?? "";
+
+function loadHostState(code: string): RoomState | null {
+  try {
+    const raw = storage()?.getItem(stateKey(code));
+    return raw ? (JSON.parse(raw) as RoomState) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function useRoom(code: string, host: boolean, name: string | null) {
+  const [state, setState] = useState<RoomState | null>(null);
+  const [status, setStatus] = useState<RoomStatus>("connecting");
+  const [attempt, setAttempt] = useState(0);
+  const [myId] = useState(clientId);
+  const stateRef = useRef<RoomState | null>(null);
+  const conns = useRef(new Map<string, { conn: DataConnection; clientId: string | null }>());
+  const hostConn = useRef<DataConnection | null>(null);
+
+  // 방장: 상태를 바꾸고 저장하고 모두에게 보낸다
+  const apply = useCallback(
+    (action: RoomAction) => {
+      const prev = stateRef.current ?? initialRoom(code);
+      const next = roomReducer(prev, action);
+      if (next === prev) return;
+      stateRef.current = next;
+      setState(next);
+      storage()?.setItem(stateKey(code), JSON.stringify(next));
+      const msg: ToMember = { t: "state", state: next };
+      for (const { conn } of conns.current.values()) if (conn.open) conn.send(msg);
+    },
+    [code],
+  );
+
+  useEffect(() => {
+    if (!name) return;
+    let cancelled = false;
+    let peer: PeerType | null = null;
+    const connMap = conns.current;
+
+    void (async () => {
+      const { Peer } = await import("peerjs");
+      if (cancelled) return;
+      setStatus("connecting");
+
+      if (host) {
+        const restored = loadHostState(code);
+        stateRef.current = restored ?? initialRoom(code);
+        setState(stateRef.current);
+        apply({ type: "join", id: myId, name, host: true });
+
+        peer = new Peer(hostPeerId(code));
+        peer.on("open", () => !cancelled && setStatus("open"));
+        peer.on("connection", (conn) => {
+          connMap.set(conn.peer, { conn, clientId: null });
+          conn.on("open", () => {
+            if (stateRef.current) conn.send({ t: "state", state: stateRef.current } satisfies ToMember);
+          });
+          conn.on("data", (raw) => {
+            const msg = raw as ToHost;
+            const entry = connMap.get(conn.peer);
+            if (!entry) return;
+            if (msg?.t === "hello" && typeof msg.clientId === "string") {
+              entry.clientId = msg.clientId.slice(0, 40);
+              apply({ type: "join", id: entry.clientId, name: String(msg.name ?? "") });
+            } else if (msg?.t === "pick" && entry.clientId && Number.isInteger(msg.appid)) {
+              apply({ type: "pick", id: entry.clientId, appid: msg.appid });
+            }
+          });
+          const gone = () => {
+            const entry = connMap.get(conn.peer);
+            connMap.delete(conn.peer);
+            const stillHere = entry?.clientId && [...connMap.values()].some((e) => e.clientId === entry.clientId);
+            if (entry?.clientId && !stillHere) apply({ type: "leave", id: entry.clientId });
+          };
+          conn.on("close", gone);
+          conn.on("error", gone);
+        });
+        peer.on("error", (e) => {
+          if (cancelled) return;
+          // 새로고침 직후엔 예전 ID가 잠시 남아 있다 → 조금 뒤 다시 시도
+          if (e.type === "unavailable-id") {
+            if (attempt < 4) setTimeout(() => !cancelled && setAttempt((a) => a + 1), 2500);
+            else setStatus("taken");
+          } else if (e.type !== "peer-unavailable") setStatus("error");
+        });
+        peer.on("disconnected", () => !cancelled && peer?.reconnect());
+      } else {
+        peer = new Peer();
+        peer.on("open", () => {
+          if (cancelled || !peer) return;
+          const conn = peer.connect(hostPeerId(code), { reliable: true });
+          hostConn.current = conn;
+          conn.on("open", () => {
+            conn.send({ t: "hello", clientId: myId, name } satisfies ToHost);
+            setStatus("open");
+          });
+          conn.on("data", (raw) => {
+            const msg = raw as ToMember;
+            if (msg?.t === "state") {
+              stateRef.current = msg.state;
+              setState(msg.state);
+            }
+          });
+          conn.on("close", () => !cancelled && setStatus("hostLeft"));
+        });
+        peer.on("error", (e) => {
+          if (cancelled) return;
+          if (e.type === "peer-unavailable") setStatus(stateRef.current ? "hostLeft" : "notFound");
+          else setStatus("error");
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      connMap.clear();
+      hostConn.current = null;
+      peer?.destroy();
+    };
+  }, [code, host, name, attempt, apply, myId]);
+
+  /** 방장은 바로 반영, 참여자는 방장에게 보낸다 */
+  const pick = useCallback(
+    (appid: number) => {
+      if (host) apply({ type: "pick", id: myId, appid });
+      else hostConn.current?.send({ t: "pick", appid } satisfies ToHost);
+    },
+    [host, apply, myId],
+  );
+
+  const reconnect = useCallback(() => setAttempt((a) => a + 1), []);
+
+  return { state, status, myId, apply, pick, reconnect };
+}
