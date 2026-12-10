@@ -1,0 +1,127 @@
+// 같이 고르기 방 상태 (FR-14~16, 기능 명세 05, Plan.md 11절). 순수 함수.
+// 방장 브라우저만 이 reducer로 상태를 바꾸고, 바뀐 상태 전체를 참여자에게 보낸다 (ADR-0007).
+
+export const MAX_MEMBERS = 8;
+export const MAX_CANDIDATES = 20;
+/** 혼자일 때 고를 수 있는 최대 개수 */
+export const MAX_SOLO_PICKS = 12;
+const NAME_MAX = 12;
+
+/** 후보 카드에 필요한 값만 (보내는 데이터를 작게) */
+export type RoomGame = {
+  appid: number;
+  name: string;
+  headerImage: string;
+  priceKrw: number;
+  discountPercent: number;
+  reviewDesc: string;
+  playersText: string;
+};
+
+export type Member = { id: string; name: string; host: boolean; online: boolean };
+export type Phase = "setup" | "picking" | "spinning" | "done";
+export type SpinBall = { appid: number; name: string; headerImage: string; by: string };
+
+export type RoomState = {
+  code: string;
+  members: Member[];
+  phase: Phase;
+  /** 방장이 정한 검색 조건 (주소창 형식) */
+  query: string;
+  candidates: RoomGame[];
+  /** 참여자 ID → 고른 appid 목록 (여럿이면 1개, 혼자면 여러 개) */
+  picks: Record<string, number[]>;
+  spin: { seed: number; balls: SpinBall[]; round: number } | null;
+};
+
+export type RoomAction =
+  | { type: "join"; id: string; name: string; host?: boolean }
+  | { type: "leave"; id: string }
+  | { type: "setCandidates"; query: string; candidates: RoomGame[] }
+  | { type: "pick"; id: string; appid: number }
+  | { type: "startSpin"; seed: number }
+  | { type: "finish" }
+  | { type: "resetPicks" };
+
+/** 방 코드: 헷갈리는 글자(0,O,1,I,L) 없이 6자 */
+const CODE_CHARS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+export function makeRoomCode(random: () => number = Math.random): string {
+  return Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(random() * CODE_CHARS.length)]).join("");
+}
+export const isRoomCode = (s: string) => new RegExp(`^[${CODE_CHARS}]{6}$`).test(s);
+
+export function cleanName(name: string, fallback: string): string {
+  const n = name.replace(/\s+/g, " ").trim().slice(0, NAME_MAX);
+  return n || fallback;
+}
+
+export function initialRoom(code: string): RoomState {
+  return { code, members: [], phase: "setup", query: "", candidates: [], picks: {}, spin: null };
+}
+
+const onlineCount = (s: RoomState) => s.members.filter((m) => m.online).length;
+/** 지금 혼자인지 (혼자면 여러 개를 고를 수 있다) */
+export const isSolo = (s: RoomState) => onlineCount(s) <= 1;
+
+/** 고른 것으로 구슬 목록을 만든다: 참여자 순서대로, 한 번 고를 때마다 구슬 1개 */
+export function ballsFromPicks(s: RoomState): SpinBall[] {
+  const byId = new Map(s.candidates.map((g) => [g.appid, g]));
+  const balls: SpinBall[] = [];
+  for (const m of s.members) {
+    for (const appid of s.picks[m.id] ?? []) {
+      const g = byId.get(appid);
+      if (g) balls.push({ appid, name: g.name, headerImage: g.headerImage, by: m.name });
+    }
+  }
+  return balls;
+}
+
+/** 누가 어떤 게임을 골랐는지: appid → 이름 목록 */
+export function pickersByGame(s: RoomState): Map<number, string[]> {
+  const out = new Map<number, string[]>();
+  for (const m of s.members) for (const appid of s.picks[m.id] ?? []) out.set(appid, [...(out.get(appid) ?? []), m.name]);
+  return out;
+}
+
+export function roomReducer(s: RoomState, a: RoomAction): RoomState {
+  switch (a.type) {
+    case "join": {
+      const existing = s.members.find((m) => m.id === a.id);
+      const name = cleanName(a.name, `친구${s.members.length + 1}`);
+      if (existing) return { ...s, members: s.members.map((m) => (m.id === a.id ? { ...m, name, online: true } : m)) };
+      if (onlineCount(s) >= MAX_MEMBERS) return s;
+      return { ...s, members: [...s.members, { id: a.id, name, host: !!a.host, online: true }] };
+    }
+    case "leave":
+      return { ...s, members: s.members.map((m) => (m.id === a.id ? { ...m, online: false } : m)) };
+    case "setCandidates":
+      return {
+        ...s,
+        query: a.query,
+        candidates: a.candidates.slice(0, MAX_CANDIDATES),
+        picks: {},
+        spin: null,
+        phase: a.candidates.length > 0 ? "picking" : "setup",
+      };
+    case "pick": {
+      if (s.phase !== "picking" || !s.candidates.some((g) => g.appid === a.appid)) return s;
+      if (!s.members.some((m) => m.id === a.id)) return s;
+      const mine = s.picks[a.id] ?? [];
+      let next: number[];
+      if (mine.includes(a.appid)) next = mine.filter((x) => x !== a.appid);
+      else if (isSolo(s)) next = mine.length >= MAX_SOLO_PICKS ? mine : [...mine, a.appid];
+      else next = [a.appid];
+      return { ...s, picks: { ...s.picks, [a.id]: next } };
+    }
+    case "startSpin": {
+      if (s.phase !== "picking" && s.phase !== "done") return s;
+      const balls = ballsFromPicks(s);
+      if (balls.length === 0) return s;
+      return { ...s, phase: "spinning", spin: { seed: a.seed >>> 0, balls, round: (s.spin?.round ?? 0) + 1 } };
+    }
+    case "finish":
+      return s.phase === "spinning" ? { ...s, phase: "done" } : s;
+    case "resetPicks":
+      return s.candidates.length ? { ...s, picks: {}, spin: null, phase: "picking" } : s;
+  }
+}
