@@ -1,5 +1,6 @@
 // 같이 고르기 방 상태 (FR-14~16, 기능 명세 05, Plan.md 11절). 순수 함수.
 // 방장 브라우저만 이 reducer로 상태를 바꾸고, 바뀐 상태 전체를 참여자에게 보낸다 (ADR-0007).
+import { createOldMaid, drawCard, isOver, type OldMaid } from "@/lib/minigames/oldMaid";
 
 export const MAX_MEMBERS = 8;
 export const MAX_CANDIDATES = 20;
@@ -29,6 +30,14 @@ export type Member = { id: string; name: string; host: boolean; online: boolean;
 export type TasteBasis = "none" | "host" | "all";
 export type Phase = "setup" | "picking" | "spinning" | "done";
 export type SpinBall = { appid: number; name: string; headerImage: string; by: string };
+/** 미니게임 (FR-17): 구슬·룰렛·사다리는 게임을 뽑고, 도둑잡기는 이긴 사람의 게임을 한다 */
+export type DrawKind = "marble" | "wheel" | "ladder" | "oldMaid";
+export const DRAW_KINDS: { kind: DrawKind; label: string; help: string }[] = [
+  { kind: "marble", label: "🎱 구슬 추첨", help: "구슬이 굴러 먼저 들어온 게임" },
+  { kind: "wheel", label: "🎡 룰렛", help: "돌림판이 멈춘 칸의 게임" },
+  { kind: "ladder", label: "🪜 사다리", help: "사다리를 타고 당첨에 닿은 게임" },
+  { kind: "oldMaid", label: "🃏 도둑잡기", help: "카드를 먼저 다 턴 사람이 고른 게임 (2명 이상)" },
+];
 
 export type RoomState = {
   code: string;
@@ -41,7 +50,10 @@ export type RoomState = {
   candidates: RoomGame[];
   /** 참여자 ID → 고른 appid 목록 (여럿이면 1개, 혼자면 여러 개) */
   picks: Record<string, number[]>;
-  spin: { seed: number; balls: SpinBall[]; round: number } | null;
+  /** 진행 중이거나 끝난 미니게임. balls는 고른 것마다 하나(도둑잡기는 사람마다 하나) */
+  spin: { kind?: DrawKind; seed: number; balls: SpinBall[]; round: number } | null;
+  /** 도둑잡기 진행 상태 (방장이 규칙대로 바꾼다) */
+  oldMaid?: OldMaid | null;
 };
 
 export type RoomAction =
@@ -50,7 +62,8 @@ export type RoomAction =
   | { type: "setCandidates"; query: string; candidates: RoomGame[]; basis?: TasteBasis }
   | { type: "linkSteam"; id: string; steam: SteamSummary | null }
   | { type: "pick"; id: string; appid: number }
-  | { type: "startSpin"; seed: number }
+  | { type: "startSpin"; seed: number; kind?: DrawKind }
+  | { type: "omDraw"; id: string; index: number }
   | { type: "finish" }
   | { type: "resetPicks" };
 
@@ -87,6 +100,23 @@ export function ballsFromPicks(s: RoomState): SpinBall[] {
   return balls;
 }
 
+/** 도둑잡기 참가자: 접속 중이고 게임을 고른 사람, 각자 첫 번째로 고른 게임 */
+export function oldMaidEntries(s: RoomState): { member: Member; ball: SpinBall }[] {
+  const byId = new Map(s.candidates.map((g) => [g.appid, g]));
+  return s.members.flatMap((m) => {
+    const g = m.online ? byId.get((s.picks[m.id] ?? [])[0]) : undefined;
+    return g ? [{ member: m, ball: { appid: g.appid, name: g.name, headerImage: g.headerImage, by: m.name } }] : [];
+  });
+}
+
+/** 도둑잡기 결과 순위(구슬 번호): 먼저 턴 순서, 조커 든 사람이 마지막 */
+export function oldMaidOrder(s: RoomState): number[] | null {
+  const om = s.oldMaid;
+  if (!om || !s.spin || !isOver(om)) return null;
+  const ids = [...om.finished, ...(om.loser ? [om.loser] : [])];
+  return ids.map((id) => om.players.findIndex((p) => p.id === id)).filter((i) => i >= 0);
+}
+
 /** 누가 어떤 게임을 골랐는지: appid → 이름 목록 */
 export function pickersByGame(s: RoomState): Map<number, string[]> {
   const out = new Map<number, string[]>();
@@ -117,6 +147,7 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
         candidates: a.candidates.slice(0, MAX_CANDIDATES),
         picks: {},
         spin: null,
+        oldMaid: null,
         phase: a.candidates.length > 0 ? "picking" : "setup",
       };
     case "pick": {
@@ -131,13 +162,29 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
     }
     case "startSpin": {
       if (s.phase !== "picking" && s.phase !== "done") return s;
+      const kind = a.kind ?? "marble";
+      const round = (s.spin?.round ?? 0) + 1;
+      const seed = a.seed >>> 0;
+      if (kind === "oldMaid") {
+        const entries = oldMaidEntries(s);
+        if (entries.length < 2) return s;
+        const oldMaid = createOldMaid(entries.map((e) => ({ id: e.member.id, name: e.member.name })), seed);
+        const next: RoomState = { ...s, phase: "spinning", spin: { kind, seed, balls: entries.map((e) => e.ball), round }, oldMaid };
+        return isOver(oldMaid) ? { ...next, phase: "done" } : next;
+      }
       const balls = ballsFromPicks(s);
       if (balls.length === 0) return s;
-      return { ...s, phase: "spinning", spin: { seed: a.seed >>> 0, balls, round: (s.spin?.round ?? 0) + 1 } };
+      return { ...s, phase: "spinning", spin: { kind, seed, balls, round }, oldMaid: null };
+    }
+    case "omDraw": {
+      if (s.phase !== "spinning" || !s.oldMaid) return s;
+      const oldMaid = drawCard(s.oldMaid, a.id, a.index);
+      if (oldMaid === s.oldMaid) return s;
+      return { ...s, oldMaid, phase: isOver(oldMaid) ? "done" : "spinning" };
     }
     case "finish":
       return s.phase === "spinning" ? { ...s, phase: "done" } : s;
     case "resetPicks":
-      return s.candidates.length ? { ...s, picks: {}, spin: null, phase: "picking" } : s;
+      return s.candidates.length ? { ...s, picks: {}, spin: null, oldMaid: null, phase: "picking" } : s;
   }
 }

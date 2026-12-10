@@ -16,7 +16,8 @@ export type RoomSteam = { nickname: string; owned: OwnedGame[] };
 type ToHost =
   | { t: "hello"; clientId: string; name: string }
   | { t: "pick"; appid: number }
-  | { t: "steam"; steam: RoomSteam | null };
+  | { t: "steam"; steam: RoomSteam | null }
+  | { t: "om"; index: number };
 const MAX_OWNED = 20_000;
 
 function cleanSteam(x: unknown): RoomSteam | null {
@@ -151,6 +152,8 @@ export function useRoom(code: string, host: boolean, name: string | null) {
               apply({ type: "join", id: entry.clientId, name: String(msg.name ?? "") });
             } else if (msg?.t === "pick" && entry.clientId && Number.isInteger(msg.appid)) {
               apply({ type: "pick", id: entry.clientId, appid: msg.appid });
+            } else if (msg?.t === "om" && entry.clientId && Number.isInteger(msg.index)) {
+              apply({ type: "omDraw", id: entry.clientId, index: msg.index });
             } else if (msg?.t === "steam" && entry.clientId) {
               setSteam(entry.clientId, cleanSteam(msg.steam));
             }
@@ -226,6 +229,15 @@ export function useRoom(code: string, host: boolean, name: string | null) {
     [host, myId, setSteam],
   );
 
+  /** 도둑잡기에서 내 차례에 상대 카드 index번째를 뽑는다 */
+  const omDraw = useCallback(
+    (index: number) => {
+      if (host) apply({ type: "omDraw", id: myId, index });
+      else hostConn.current?.send({ t: "om", index } satisfies ToHost);
+    },
+    [host, apply, myId],
+  );
+
   /** 방장만: 접속 중이고 Steam을 연결한 사람들의 이름과 보유 게임 */
   const steamLists = useCallback(() => {
     const members = stateRef.current?.members ?? [];
@@ -236,5 +248,5 @@ export function useRoom(code: string, host: boolean, name: string | null) {
 
   const reconnect = useCallback(() => setAttempt((a) => a + 1), []);
 
-  return { state, status, myId, apply, pick, linkSteam, steamLists, reconnect };
+  return { state, status, myId, apply, pick, omDraw, linkSteam, steamLists, reconnect };
 }

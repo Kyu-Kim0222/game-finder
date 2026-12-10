@@ -5,6 +5,7 @@ import {
   initialRoom,
   isRoomCode,
   makeRoomCode,
+  oldMaidOrder,
   pickersByGame,
   roomReducer,
   type RoomAction,
@@ -123,5 +124,37 @@ describe("추첨 흐름 (FR-16)", () => {
     expect(roomReducer(s, { type: "pick", id: "f2", appid: 2 }).picks.f2).toBeUndefined();
     s = run([{ type: "finish" }, { type: "resetPicks" }], s);
     expect(s).toMatchObject({ phase: "picking", picks: {}, spin: null });
+  });
+});
+
+describe("미니게임 고르기 (FR-17)", () => {
+  const picked = [...threeFriends, { type: "pick", id: "host", appid: 1 }, { type: "pick", id: "f1", appid: 2 }, { type: "pick", id: "f2", appid: 2 }] as RoomAction[];
+
+  it("룰렛·사다리는 구슬과 같은 방식으로 고른 것마다 한 칸", () => {
+    const s = run([...picked, { type: "startSpin", seed: 3, kind: "wheel" }]);
+    expect(s.spin).toMatchObject({ kind: "wheel", seed: 3 });
+    expect(s.spin?.balls).toHaveLength(3);
+  });
+
+  it("도둑잡기: 고른 사람마다 한 명씩, 차례대로 뽑다 보면 끝나고 순위가 나온다", () => {
+    let s = run([...picked, { type: "startSpin", seed: 9, kind: "oldMaid" }]);
+    expect(s.spin?.balls.map((b) => b.by)).toEqual(["방장", "친구1", "친구2"]);
+    for (let i = 0; i < 300 && s.phase === "spinning"; i++) {
+      const om = s.oldMaid!;
+      s = roomReducer(s, { type: "omDraw", id: om.players[om.turn].id, index: 0 });
+    }
+    expect(s.phase).toBe("done");
+    expect(oldMaidOrder(s)).toHaveLength(3);
+  });
+
+  it("도둑잡기는 2명 이상 골라야 시작", () => {
+    const s = run([...threeFriends, { type: "pick", id: "f1", appid: 1 }, { type: "startSpin", seed: 1, kind: "oldMaid" }]);
+    expect(s.phase).toBe("picking");
+  });
+
+  it("차례가 아닌 사람이 뽑으면 무시", () => {
+    const s = run([...picked, { type: "startSpin", seed: 9, kind: "oldMaid" }]);
+    const notTurn = s.oldMaid!.players.find((_, i) => i !== s.oldMaid!.turn)!.id;
+    expect(roomReducer(s, { type: "omDraw", id: notTurn, index: 0 })).toBe(s);
   });
 });
