@@ -1,0 +1,126 @@
+# Plan.md — 설계 및 기획
+
+> 상태: **초안 v0.2** · "어떻게 만드는가"를 정의합니다. 근거가 되는 요구사항은 `specs/Spec.md`, 중요한 결정의 이유는 `plans/decisions/`에 있습니다.
+
+## 1. 제품 형태
+- **1차: 웹사이트** (모바일 브라우저 대응). 2차: 디스코드 봇을 같은 서버에 추가 — ADR-0001
+
+## 2. 기술 스택 (모두 무료 범위)
+| 영역 | 결정 | 근거 |
+|------|------|------|
+| 언어 | TypeScript | 화면·서버·수집 스크립트를 한 언어로 |
+| 웹 프레임워크 | Next.js (App Router) | 화면 + 서버 API를 한 프로젝트로. API 키를 서버에만 둘 수 있음 — ADR-0001 |
+| 스타일 | Tailwind CSS | 빠른 화면 작업, 모바일 대응 쉬움 |
+| 배포 | Vercel Hobby (무료) | ADR-0001 |
+| 데이터 저장 | **1차는 DB 없음.** 수집한 게임 목록을 JSON 파일로 저장 | ADR-0002 |
+| 정기 수집 | GitHub Actions 예약 실행 (공개 저장소 무료, 비공개도 월 무료 시간 안) | ADR-0002 |
+| 캐시 | Next.js 내장 fetch 캐시 (가격 6시간) | 외부 API 요청 절약 (NFR-03) |
+| 테스트 | Vitest (단위), Playwright (화면, 2차) | |
+| 사용자 설정 저장 | 브라우저 localStorage | 서버에 개인정보 저장 안 함 (NFR-05) |
+
+## 3. 아키텍처 개요
+```
+[매일 1회 · GitHub Actions 수집 스크립트]
+   PCGamingWiki(인원수) + Steam 상점(가격·분류·평가) + Steam 리뷰(전체·한국어)
+        └─▶ data/games.json (멀티 게임 목록 스냅샷) ─▶ 저장소에 커밋 ─▶ Vercel 자동 재배포
+
+[사용자 요청 시 · Vercel]
+ 브라우저 ─▶ Next.js 화면
+          ─▶ /api/steam/profile   → Steam Web API (보유 게임)         ※ 키는 서버에만
+          ─▶ /api/recommend       → games.json 필터 + 점수 계산
+          ─▶ /api/prices/[appid]  → ITAD(판매처·역대 최저가), gg.deals(키 판매처), 환율  ※ 6시간 캐시
+```
+
+## 4. 외부 API 연동 계획
+| API | 용도 | 키 | 호출 시점 | 관련 FR | 조사 |
+|-----|------|----|---------|--------|------|
+| Steam Web API `GetOwnedGames`, `ResolveVanityURL` | 보유 게임·플레이 시간, 별명→ID | 필요 | 사용자 연동 시 | FR-01, 02 | `docs/research/steam-api.md` |
+| Steam 상점 `appdetails` (cc=kr, l=koreana) | 이름, 가격(원화), 분류, 장르, 한국어 지원, Metacritic | 불필요 | 매일 수집 | FR-04, 06, 07 | 〃 |
+| Steam 리뷰 `GetAppReviews` (전체 / 한국어) | 평가 등급, 긍정 비율 | 선택 | 매일 수집 | FR-05, 05b | 〃 |
+| PCGamingWiki API | 온라인/로컬 최대 인원 | 불필요 | 주 1회 수집 | FR-04 | ADR-0004 |
+| IsThereAnyDeal API | 판매처별 가격, 역대 최저가 | 필요 | 상세 화면 열 때 (+캐시) | FR-08, 09 | `docs/research/itad-api.md` |
+| gg.deals API | 키 판매처 가격 | 필요 | 상세 화면 열 때 (+캐시) | FR-09b | 무료 여부 확인 필요 |
+| 환율 API (Frankfurter) | 달러/유로 → 원화 환산 | 불필요 | 하루 1회 캐시 | FR-09 | |
+
+## 5. 데이터 모델
+```ts
+// data/games.json 의 한 항목 (수집 스크립트가 만듦)
+type Game = {
+  appid: number;              // Steam 앱 ID (모든 데이터를 잇는 기준 키)
+  name: string;               // 한국어 이름 우선
+  headerImage: string;
+  genres: string[];           // Steam 장르
+  multiplayer: {
+    onlineCoop: boolean; onlinePvp: boolean; local: boolean;   // Steam 분류
+    onlineMaxPlayers: number | null;  // PCGamingWiki, 없으면 null
+    localMaxPlayers: number | null;
+  };
+  korean: { interface: boolean; subtitles: boolean; audio: boolean };
+  price: { krw: number; initialKrw: number; discountPercent: number; isFree: boolean };
+  reviews: {
+    all: { score: number; desc: string; positivePercent: number; total: number };
+    korean: { score: number; desc: string; positivePercent: number; total: number } | null;
+  };
+  metacritic: number | null;
+  updatedAt: string;          // 수집 시각 (NFR-04)
+};
+
+// 사용자 브라우저에만 저장
+type UserProfile = { steamId: string; nickname: string; ownedAppIds: number[]; tasteVector: Record<string, number> };
+type SearchFilter = { players: number; priceMin: number; priceMax: number; minReviewScore: number;
+  modes: ('onlineCoop'|'onlinePvp'|'local')[]; koreanOnly: boolean; genres: string[];
+  owned: 'notOwned'|'owned'|'all'; onSaleOnly: boolean; includeUnknownPlayers: boolean; sort: 'recommended'|'rating'|'price'|'discount' };
+```
+
+## 6. 추천 로직
+1. **필터:** SearchFilter 조건으로 거름. 인원: `max(onlineMaxPlayers, 선택한 유형의 최대 인원) >= players`.
+2. **취향 점수 (0~1, Steam 연동 시):**
+   - 보유 게임마다 가중치 = log(1 + 총 플레이 시간(시간)) + 최근 2주 플레이 보너스
+   - 장르별로 가중치를 더해 취향 벡터를 만들고 정규화
+   - 후보 게임의 장르 벡터와 코사인 유사도
+3. **평가 점수 (0~1):** 긍정 비율을 리뷰 수로 보정 (리뷰가 적은 게임이 과대평가되지 않도록, 예: Wilson 하한값)
+4. **할인 보너스 (0~1):** 할인율, 현재가가 역대 최저가면 추가 보너스
+5. **최종 점수 = 0.5 × 취향 + 0.35 × 평가 + 0.15 × 할인** (미연동 시 0.8 × 평가 + 0.2 × 할인)
+   - 가중치는 실제로 써 보고 조정 → 바뀌면 ADR로 기록
+6. **추천 이유 문구:** 취향 벡터에서 가장 크게 기여한 장르로 생성
+
+## 7. 데이터 수집 파이프라인 (ADR-0002)
+1. PCGamingWiki에서 "멀티플레이 지원 + Steam 앱 ID 있음" 게임 목록과 최대 인원을 가져온다 (주 1회).
+2. 각 게임의 Steam 상점 정보(한국 지역)와 리뷰 요약(전체, 한국어)을 가져온다 (매일).
+   - 요청 사이에 쉬는 시간을 둬서 Steam 요청 제한을 지킨다. 한 번에 다 못 하면 오래된 것부터 나눠서 갱신.
+3. 리뷰 100개 미만, DLC, 판매 중지 게임은 뺀다.
+4. `data/games.json`으로 저장하고 커밋 → Vercel이 자동 재배포.
+
+## 8. 화면 목록
+| 화면 | 주소 | 내용 |
+|------|------|------|
+| 메인(검색) | `/` | Steam 연동 칸, 검색 조건, 게임 찾기 버튼, 결과 목록 |
+| 게임 상세(가격 비교) | `/game/[appid]` | 4번 기능 명세의 가격 비교 화면 |
+| 개인정보 처리방침 | `/privacy` | Steam API 약관 요구사항 (NFR-05) |
+| 소개 | `/about` | 데이터 출처 표시, Valve와 무관하다는 안내 (NFR-09) |
+
+## 9. 폴더 구조 (구현 단계에서 생성)
+```
+src/
+├── app/            ← 화면과 API 라우트 (Next.js)
+├── lib/
+│   ├── adapters/   ← 외부 API 감싸는 모듈 (steam.ts, itad.ts, ggdeals.ts, pcgw.ts, fx.ts)
+│   ├── recommend/  ← 필터·점수 계산 (순수 함수 → 테스트 쉬움)
+│   └── types.ts
+scripts/collect/    ← 데이터 수집 스크립트 (GitHub Actions에서 실행)
+data/games.json     ← 수집 결과
+tests/
+```
+
+## 10. 리스크와 대응
+| 리스크 | 영향 | 대응 |
+|--------|------|------|
+| PCGamingWiki 인원 데이터가 빠진 게임이 많음 | 추천 후보 감소 | "인원 정보 없는 게임도 보기" 옵션, Steam 분류로 최소 2인은 보장 |
+| ITAD가 KR 미지원 (미지원 국가는 US 가격으로 응답한다는 사례 있음) | 원화 표시 불가 | 달러 + 원화 환산(참고용) |
+| Steam 상점 API는 비공식 → 바뀌거나 막힐 수 있음 | 수집 실패 | 어댑터로 감싸 수정 범위 최소화, 수집 실패 시 이전 JSON 유지 |
+| 무료 플랜 한도 초과 | 서비스 중단 | 캐시, 수집은 GitHub Actions에서 하므로 Vercel 사용량 적음 |
+| 공개 서비스·수익화 시 무료 플랜·API 약관 조건 달라짐 | 비용 발생 | 1차는 나+친구용 비상업 (Q-16), 공개 전 재검토 |
+
+## 변경 이력
+- 2026-12-10: 뼈대 작성
+- 2026-12-10: v0.2 — 스택·아키텍처·데이터 모델·추천 로직·수집 파이프라인·화면 목록 작성
