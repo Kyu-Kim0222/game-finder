@@ -18,7 +18,7 @@
 ## Phase 1. 프로젝트 준비
 - [x] T-101 GitHub 저장소 만들기 + 이 문서들 올리기 (github.com/Kyu-Kim0222/game-finder)
 - [x] T-102 Next.js(TypeScript) + Tailwind + Vitest 초기 설정 (+ GitHub Actions CI)
-- [ ] T-103 Vercel 연결, 환경변수(STEAM_API_KEY, ITAD_API_KEY) 등록 (NFR-02)
+- [x] T-103 Vercel 연결, 환경변수(STEAM_API_KEY, ITAD_API_KEY) 등록 (NFR-02)
 
 ## Phase 2. 데이터 수집 (ADR-0002)
 - [x] T-201 외부 API 어댑터: pcgw, steam 상점, steam 리뷰, steamspy, itad (+ 단위 테스트, 응답은 저장된 샘플로 모킹)
@@ -55,3 +55,4 @@ Steam 로그인(FR-01b), 친구 라이브러리(FR-11), 디스코드 봇(FR-12),
 - 2026-12-10: T-003, T-004, T-007 완료 (실제 API 확인)
 - 2026-12-10: T-007b 완료 (PCGamingWiki 인원수 확보 방법 확정)
 - 2026-12-10: Phase 2~5 구현, T-601 완료 (MVP 코드 완성, 실제 데이터 수집과 배포 남음)
+- 2026-12-10: T-103 완료 (https://game-finder-cyan.vercel.app 배포, Steam 연동 동작 확인)
