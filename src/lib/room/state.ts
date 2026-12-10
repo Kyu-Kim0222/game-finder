@@ -1,6 +1,8 @@
 // 같이 고르기 방 상태 (FR-14~16, 기능 명세 05, Plan.md 11절). 순수 함수.
 // 방장 브라우저만 이 reducer로 상태를 바꾸고, 바뀐 상태 전체를 참여자에게 보낸다 (ADR-0007).
 import { createOldMaid, drawCard, isOver, type OldMaid } from "@/lib/minigames/oldMaid";
+import { createReaction, reactionDone, reactionNoWinner, reactionOrder, recordReaction, type Reaction } from "@/lib/minigames/reaction";
+import { createUpDown, guess, upDownOrder, type UpDown } from "@/lib/minigames/upDown";
 
 export const MAX_MEMBERS = 8;
 export const MAX_CANDIDATES = 20;
@@ -31,12 +33,17 @@ export type TasteBasis = "none" | "host" | "all";
 export type Phase = "setup" | "picking" | "spinning" | "done";
 export type SpinBall = { appid: number; name: string; headerImage: string; by: string };
 /** 미니게임 (FR-17): 구슬·룰렛·사다리는 게임을 뽑고, 도둑잡기는 이긴 사람의 게임을 한다 */
-export type DrawKind = "marble" | "wheel" | "ladder" | "oldMaid";
+export type DrawKind = "marble" | "wheel" | "ladder" | "oldMaid" | "reaction" | "upDown";
+/** 사람끼리 겨루는 미니게임 (이긴 사람이 고른 게임) */
+export const DUEL_KINDS: DrawKind[] = ["oldMaid", "reaction", "upDown"];
+export const isDuel = (k: DrawKind | undefined) => !!k && DUEL_KINDS.includes(k);
 export const DRAW_KINDS: { kind: DrawKind; label: string; help: string }[] = [
   { kind: "marble", label: "🎱 구슬 추첨", help: "구슬이 굴러 먼저 들어온 게임" },
   { kind: "wheel", label: "🎡 룰렛", help: "돌림판이 멈춘 칸의 게임" },
   { kind: "ladder", label: "🪜 사다리", help: "사다리를 타고 당첨에 닿은 게임" },
   { kind: "oldMaid", label: "🃏 도둑잡기", help: "카드를 먼저 다 턴 사람이 고른 게임 (2명 이상)" },
+  { kind: "reaction", label: "⚡ 반응속도", help: "화면이 초록으로 바뀌면 제일 빨리 누른 사람이 고른 게임 (2명 이상)" },
+  { kind: "upDown", label: "🔢 업다운", help: "1~100 비밀 숫자를 차례대로 불러 맞힌 사람이 고른 게임 (2명 이상)" },
 ];
 
 export type RoomState = {
@@ -54,6 +61,10 @@ export type RoomState = {
   spin: { kind?: DrawKind; seed: number; balls: SpinBall[]; round: number } | null;
   /** 도둑잡기 진행 상태 (방장이 규칙대로 바꾼다) */
   oldMaid?: OldMaid | null;
+  /** 반응속도 대결 진행 상태 */
+  reaction?: Reaction | null;
+  /** 업다운 진행 상태 */
+  upDown?: UpDown | null;
 };
 
 export type RoomAction =
@@ -64,6 +75,8 @@ export type RoomAction =
   | { type: "pick"; id: string; appid: number }
   | { type: "startSpin"; seed: number; kind?: DrawKind }
   | { type: "omDraw"; id: string; index: number }
+  | { type: "react"; id: string; ms: number }
+  | { type: "udGuess"; id: string; n: number }
   | { type: "finish" }
   | { type: "resetPicks" };
 
@@ -109,6 +122,15 @@ export function oldMaidEntries(s: RoomState): { member: Member; ball: SpinBall }
   });
 }
 
+/** 겨루기 미니게임의 순위(구슬 번호). 아직 안 끝났거나 이긴 사람이 없으면 null */
+export function duelOrder(s: RoomState): number[] | null {
+  const kind = s.spin?.kind;
+  if (kind === "oldMaid") return oldMaidOrder(s);
+  if (kind === "reaction" && s.reaction) return reactionDone(s.reaction) && !reactionNoWinner(s.reaction) ? reactionOrder(s.reaction) : null;
+  if (kind === "upDown" && s.upDown) return s.upDown.winner ? upDownOrder(s.upDown) : null;
+  return null;
+}
+
 /** 도둑잡기 결과 순위(구슬 번호): 먼저 턴 순서, 조커 든 사람이 마지막 */
 export function oldMaidOrder(s: RoomState): number[] | null {
   const om = s.oldMaid;
@@ -148,6 +170,8 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
         picks: {},
         spin: null,
         oldMaid: null,
+        reaction: null,
+        upDown: null,
         phase: a.candidates.length > 0 ? "picking" : "setup",
       };
     case "pick": {
@@ -165,16 +189,20 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
       const kind = a.kind ?? "marble";
       const round = (s.spin?.round ?? 0) + 1;
       const seed = a.seed >>> 0;
-      if (kind === "oldMaid") {
+      const cleared = { oldMaid: null, reaction: null, upDown: null };
+      if (isDuel(kind)) {
         const entries = oldMaidEntries(s);
         if (entries.length < 2) return s;
-        const oldMaid = createOldMaid(entries.map((e) => ({ id: e.member.id, name: e.member.name })), seed);
-        const next: RoomState = { ...s, phase: "spinning", spin: { kind, seed, balls: entries.map((e) => e.ball), round }, oldMaid };
-        return isOver(oldMaid) ? { ...next, phase: "done" } : next;
+        const people = entries.map((e) => ({ id: e.member.id, name: e.member.name }));
+        const next: RoomState = { ...s, ...cleared, phase: "spinning", spin: { kind, seed, balls: entries.map((e) => e.ball), round } };
+        if (kind === "reaction") return { ...next, reaction: createReaction(people, seed) };
+        if (kind === "upDown") return { ...next, upDown: createUpDown(people, seed) };
+        const oldMaid = createOldMaid(people, seed);
+        return { ...next, oldMaid, phase: isOver(oldMaid) ? "done" : "spinning" };
       }
       const balls = ballsFromPicks(s);
       if (balls.length === 0) return s;
-      return { ...s, phase: "spinning", spin: { kind, seed, balls, round }, oldMaid: null };
+      return { ...s, ...cleared, phase: "spinning", spin: { kind, seed, balls, round } };
     }
     case "omDraw": {
       if (s.phase !== "spinning" || !s.oldMaid) return s;
@@ -182,9 +210,21 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
       if (oldMaid === s.oldMaid) return s;
       return { ...s, oldMaid, phase: isOver(oldMaid) ? "done" : "spinning" };
     }
+    case "react": {
+      if (s.phase !== "spinning" || !s.reaction) return s;
+      const reaction = recordReaction(s.reaction, a.id, a.ms);
+      if (reaction === s.reaction) return s;
+      return { ...s, reaction, phase: reactionDone(reaction) ? "done" : "spinning" };
+    }
+    case "udGuess": {
+      if (s.phase !== "spinning" || !s.upDown) return s;
+      const upDown = guess(s.upDown, a.id, a.n);
+      if (upDown === s.upDown) return s;
+      return { ...s, upDown, phase: upDown.winner ? "done" : "spinning" };
+    }
     case "finish":
       return s.phase === "spinning" ? { ...s, phase: "done" } : s;
     case "resetPicks":
-      return s.candidates.length ? { ...s, picks: {}, spin: null, oldMaid: null, phase: "picking" } : s;
+      return s.candidates.length ? { ...s, picks: {}, spin: null, oldMaid: null, reaction: null, upDown: null, phase: "picking" } : s;
   }
 }

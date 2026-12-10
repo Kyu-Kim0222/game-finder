@@ -6,6 +6,7 @@ import {
   isRoomCode,
   makeRoomCode,
   oldMaidOrder,
+  duelOrder,
   pickersByGame,
   roomReducer,
   type RoomAction,
@@ -156,5 +157,32 @@ describe("미니게임 고르기 (FR-17)", () => {
     const s = run([...picked, { type: "startSpin", seed: 9, kind: "oldMaid" }]);
     const notTurn = s.oldMaid!.players.find((_, i) => i !== s.oldMaid!.turn)!.id;
     expect(roomReducer(s, { type: "omDraw", id: notTurn, index: 0 })).toBe(s);
+  });
+});
+
+describe("겨루기 미니게임: 반응속도·업다운 (FR-17)", () => {
+  const picked = [...threeFriends, { type: "pick", id: "host", appid: 1 }, { type: "pick", id: "f1", appid: 2 }, { type: "pick", id: "f2", appid: 3 }] as RoomAction[];
+
+  it("반응속도: 모두 누르면 끝나고 가장 빠른 사람이 1등", () => {
+    const s = run([
+      ...picked,
+      { type: "startSpin", seed: 4, kind: "reaction" },
+      { type: "react", id: "host", ms: 400 },
+      { type: "react", id: "f1", ms: 210 },
+      { type: "react", id: "f2", ms: -1 },
+    ]);
+    expect(s.phase).toBe("done");
+    expect(duelOrder(s)?.[0]).toBe(1);
+  });
+
+  it("업다운: 맞힌 사람이 이긴다", () => {
+    let s = run([...picked, { type: "startSpin", seed: 4, kind: "upDown" }]);
+    for (let i = 0; i < 30 && s.phase === "spinning"; i++) {
+      const ud = s.upDown!;
+      s = roomReducer(s, { type: "udGuess", id: ud.players[ud.turn].id, n: Math.floor((ud.low + ud.high) / 2) });
+    }
+    expect(s.phase).toBe("done");
+    const order = duelOrder(s)!;
+    expect(s.spin!.balls[order[0]].by).toBe(s.upDown!.players.find((p) => p.id === s.upDown!.winner)!.name);
   });
 });
