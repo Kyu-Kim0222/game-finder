@@ -27,8 +27,8 @@ export function runsOnSteam(d: Deal): boolean {
 
 export function platformLabel(d: Deal): string {
   if (runsOnSteam(d)) return "Steam에서 실행";
+  if (d.drm.some((x) => /drm free/i.test(x)) || (d.drm.length === 0 && d.shop === "GOG")) return "DRM 없이 실행 (설치 파일)";
   if (d.drm.length > 0) return `${d.drm.join(", ")}에서 실행`;
-  if (d.shop === "GOG") return "GOG(DRM 없음)";
   return "실행 플랫폼 확인 필요";
 }
 
@@ -44,7 +44,7 @@ export function howToBuy(d: Deal): string[] {
   const kind = shopKind(d.shop);
   if (!runsOnSteam(d)) {
     return [
-      `${d.shop}에서 구매하면 ${platformLabel(d)}돼요. Steam 라이브러리에는 추가되지 않아요.`,
+      `${d.shop}에서 구매하면 ${platformLabel(d).replace(/ \(설치 파일\)$/, "")}돼요. Steam 라이브러리에는 추가되지 않아요.`,
       "친구들과 같은 플랫폼에서 하거나, 게임이 크로스플레이를 지원하는지 확인하세요.",
     ];
   }

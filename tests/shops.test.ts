@@ -17,6 +17,7 @@ describe("판매처 (기능 명세 04)", () => {
     expect(runsOnSteam(deal("Steam", 1))).toBe(true);
     expect(runsOnSteam(deal("Fanatical", 1, ["Steam"]))).toBe(true);
     expect(platformLabel(deal("Epic Game Store", 1, ["Epic"]))).toBe("Epic에서 실행");
+    expect(platformLabel(deal("GOG", 1, ["Drm Free"]))).toBe("DRM 없이 실행 (설치 파일)");
   });
 
   it("강조 카드는 Steam에서 실행되는 공식·인증 판매처 최저가 (키 판매처·Epic이 더 싸도)", () => {

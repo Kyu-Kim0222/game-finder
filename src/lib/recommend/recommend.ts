@@ -4,6 +4,7 @@ import { OWNED_SHELF_SIZE, PAGE_SIZE, WEIGHTS, labelOf } from "./constants";
 import { matchesFilter } from "./filter";
 import { effectiveFilter } from "./query";
 import {
+  buildIdf,
   buildTasteVector,
   dealScore,
   isHistoricalLow,
@@ -70,7 +71,7 @@ export function recommend(
   const f = effectiveFilter(rawFilter);
   const byAppid = new Map(games.map((g) => [g.appid, g]));
   const owned = new Set(ownedGames.map((o) => o.appid));
-  const taste = buildTasteVector(ownedGames, byAppid);
+  const taste = buildTasteVector(ownedGames, byAppid, buildIdf(games));
   const w = taste.size > 0 ? WEIGHTS.withTaste : WEIGHTS.noTaste;
 
   const score = (g: Game): Recommendation => {

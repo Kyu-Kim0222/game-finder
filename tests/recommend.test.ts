@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { recommend } from "@/lib/recommend/recommend";
 import { matchesFilter, maxPlayersFor } from "@/lib/recommend/filter";
 import { DEFAULT_FILTER, PRICE_CAP, filterFromParams, filterToParams, effectiveFilter } from "@/lib/recommend/query";
-import { buildTasteVector, isHistoricalLow, wilsonLowerBound, worthWaiting } from "@/lib/recommend/score";
+import { buildIdf, buildTasteVector, isHistoricalLow, wilsonLowerBound, worthWaiting } from "@/lib/recommend/score";
 import type { SearchFilter } from "@/lib/types";
 import { makeGame } from "./helpers";
 
@@ -79,6 +79,17 @@ describe("점수", () => {
       new Map([[1, a], [2, b]]),
     );
     expect(v.get("Survival")!).toBeGreaterThan(v.get("Card Game")!);
+  });
+});
+
+describe("취향 태그", () => {
+  it("멀티플레이어 같은 일반 태그는 취향에서 빠지고, 흔한 특징은 가중치가 작다", () => {
+    const a = makeGame({ appid: 1, genres: ["액션"], tags: ["Multiplayer", "Survival"] });
+    const others = Array.from({ length: 9 }, () => makeGame({ genres: ["액션"], tags: ["Puzzle"] }));
+    const all = [a, ...others];
+    const v = buildTasteVector([{ appid: 1, minutes: 600, minutes2w: 0 }], new Map(all.map((g) => [g.appid, g])), buildIdf(all));
+    expect(v.has("Multiplayer")).toBe(false);
+    expect(v.get("Survival")!).toBeGreaterThan(v.get("액션")!);
   });
 });
 
