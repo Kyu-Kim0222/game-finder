@@ -36,4 +36,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
           git commit -m "data: 게임 데이터 자동 갱신 ($(date -u +%Y-%m-%d))"
-          git push
+          # 수집하는 동안 main에 다른 커밋이 들어왔을 수 있다 → 그 위에 올려서 push (최대 4번)
+          for i in 1 2 3 4; do
+            git pull --rebase origin main && git push && exit 0
+            sleep $((i * 10))
+          done
+          exit 1
