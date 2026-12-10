@@ -7,7 +7,9 @@
 ```
 ① Spec(무엇을/왜) → ② Plan(어떻게) → ③ Tasks(작업 쪼개기) → ④ 구현(src, tests)
 ```
-앞 단계 문서가 확정되어야 다음 단계로 넘어갑니다. **현재 단계: ① Spec 확정 → ② Plan 진행 중** (구현 전 API 확인 작업 남음).
+앞 단계 문서가 확정되어야 다음 단계로 넘어갑니다. **현재 단계: MVP 구현·배포 완료, 점검 중** (남은 작업은 `tasks/Tasks.md` 참고).
+
+**사이트 주소:** https://game-finder-cyan.vercel.app (Vercel 무료 플랜, main에 합치면 자동 배포)
 
 ## 폴더 구조와 역할
 ```
@@ -76,4 +78,7 @@ API 키가 필요한 기능은 `.env.example`을 복사해 `.env.local`을 만�
 - 어느 단계에서든 "왜 이렇게 했지?"를 ID로 거슬러 올라가 확인할 수 있게 하는 것이 목표입니다.
 
 ## 다음 할 일
-`tasks/Tasks.md`의 Phase 0을 참고하세요. `specs/Spec.md` 10절에 결정 사항과 이유가, 11절에 구현 전 직접 확인할 항목이 있습니다.
+`tasks/Tasks.md`에서 체크되지 않은 작업을 참고하세요. 결정 사항과 이유는 `specs/Spec.md` 10절과 `plans/decisions/`에 있습니다.
+
+## 데이터 갱신
+게임 목록(`data/games.json`)은 GitHub Actions의 "Collect game data"가 매일 한국 시간 새벽 3시에 갱신해 main에 저장합니다. 저장되면 Vercel이 사이트를 다시 배포합니다. 역대 최저가를 모으려면 저장소 Settings → Secrets and variables → Actions에 `ITAD_API_KEY`를 등록해야 합니다.
