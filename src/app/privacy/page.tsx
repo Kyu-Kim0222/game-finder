@@ -44,6 +44,10 @@ export default function PrivacyPage() {
           ID를 볼 수 있어요. 아는 친구하고만 링크를 나눠 주세요.
         </li>
         <li>닉네임은 다음에 다시 쓰도록 브라우저(localStorage)에 저장돼요.</li>
+        <li>
+          방에서 Steam을 연결하면 보유 게임 목록은 <b>방장 브라우저로만</b> 가고, 다른 친구에게는 Steam 닉네임과 게임 수만 보여요. 방장이 후보를 찾을 때만
+          서버로 보내 계산하고 버려요.
+        </li>
       </ul>
 
       <h2 className="text-lg font-bold">6. 문의</h2>

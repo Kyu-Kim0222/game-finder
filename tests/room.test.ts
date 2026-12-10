@@ -96,6 +96,17 @@ describe("같이 고르기 방 (FR-14, FR-15)", () => {
   });
 });
 
+describe("방에서 Steam 연결 (FR-11)", () => {
+  it("연결 요약만 상태에 남고, 해제하면 지워진다. 후보를 찾은 기준도 남는다", () => {
+    let s = run([...threeFriends, { type: "linkSteam", id: "f1", steam: { nickname: "토끼하이", games: 113 } }]);
+    expect(s.members.find((m) => m.id === "f1")?.steam).toEqual({ nickname: "토끼하이", games: 113 });
+    s = roomReducer(s, { type: "linkSteam", id: "f1", steam: null });
+    expect(s.members.find((m) => m.id === "f1")?.steam).toBeNull();
+    s = roomReducer(s, { type: "setCandidates", query: "", candidates: [game(1)], basis: "all" });
+    expect(s.basis).toBe("all");
+  });
+});
+
 describe("추첨 흐름 (FR-16)", () => {
   it("아무도 안 고르면 시작 안 됨, 고르면 시작 → 끝 → 다시 추첨하면 회차 증가", () => {
     let s = run(threeFriends);

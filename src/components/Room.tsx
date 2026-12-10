@@ -3,13 +3,15 @@
 // sessionStorage·localStorage를 쓰므로 브라우저에서만 그린다 (RoomLoader가 ssr: false로 불러온다)
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
-import type { RecommendResult } from "@/lib/recommend/recommend";
-import type { SearchFilter } from "@/lib/types";
+import type { GroupOwnership, RecommendResult } from "@/lib/recommend/recommend";
+import type { SearchFilter, UserProfile } from "@/lib/types";
 import { DEFAULT_FILTER, filterFromParams, filterToParams } from "@/lib/recommend/query";
 import { playersText, won } from "@/lib/format";
-import { MAX_SOLO_PICKS, isSolo, pickersByGame, type RoomGame, type RoomState } from "@/lib/room/state";
-import { isHostTab, savedHostQuery, useRoom, type RoomStatus } from "@/lib/room/useRoom";
+import { MAX_SOLO_PICKS, isSolo, pickersByGame, type RoomGame, type RoomState, type TasteBasis } from "@/lib/room/state";
+import { isHostTab, savedHostQuery, useRoom, type RoomSteam, type RoomStatus } from "@/lib/room/useRoom";
+import { loadProfile, saveProfile } from "@/lib/profileStore";
 import { FilterForm } from "./FilterForm";
+import { SteamLink } from "./SteamLink";
 import { MarbleRace } from "./MarbleRace";
 
 const NAME_KEY = "gf.roomName";
@@ -56,6 +58,8 @@ function NameForm({ host, onDone }: { host: boolean; onDone: (n: string) => void
 function toRoomGame(r: RecommendResult["items"][number]): RoomGame {
   const g = r.game;
   return {
+    reason: r.reason,
+    owners: r.owners,
     appid: g.appid,
     name: g.name,
     headerImage: g.headerImage,
@@ -69,7 +73,9 @@ function toRoomGame(r: RecommendResult["items"][number]): RoomGame {
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 function RoomView({ code, genres, host, name }: { code: string; genres: string[]; host: boolean; name: string }) {
-  const { state, status, myId, apply, pick, reconnect } = useRoom(code, host, name);
+  const { state, status, myId, apply, pick, linkSteam, steamLists, reconnect } = useRoom(code, host, name);
+  const [basisChoice, setBasisChoice] = useState<TasteBasis | null>(null);
+  const [ownership, setOwnership] = useState<GroupOwnership>("any");
   // 방장이 새로고침하면 저장된 조건을 다시 보여준다
   const [filter, setFilter] = useState<SearchFilter>(() => {
     const q = host ? savedHostQuery(code) : "";
@@ -83,21 +89,35 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
   const round = state?.spin?.round ?? 0;
   const order = finished?.round === round ? finished.order : null;
 
+  // 취향 기준: 고른 게 없으면 연결한 사람 수로 정한다 (2명 이상 → 모두 합치기)
+  const linkedCount = state?.members.filter((m) => m.online && m.steam).length ?? 0;
+  const hostLinked = !!state?.members.find((m) => m.id === myId)?.steam;
+  const autoBasis: TasteBasis = linkedCount >= 2 ? "all" : hostLinked ? "host" : "none";
+  const basis: TasteBasis =
+    basisChoice === "all" && linkedCount === 0 ? autoBasis : basisChoice === "host" && !hostLinked ? autoBasis : (basisChoice ?? autoBasis);
+
   const search = async () => {
     const query = filterToParams(filter).toString();
     setBusy(true);
     setError(null);
     try {
+      const lists = steamLists();
+      const extra =
+        basis === "all"
+          ? { group: lists.map((l) => ({ name: l.name, owned: l.owned })), groupOwnership: ownership }
+          : basis === "host"
+            ? { owned: lists.find((l) => l.id === myId)?.owned ?? [] }
+            : {};
       const res = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ query }),
+        body: JSON.stringify({ query, ...extra }),
       });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error);
       const items = (body as RecommendResult).items.map(toRoomGame);
       if (items.length === 0) setError((body as RecommendResult).hint ?? "조건에 맞는 게임이 없어요");
-      apply({ type: "setCandidates", query, candidates: items });
+      apply({ type: "setCandidates", query, candidates: items, basis });
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "검색에 실패했어요");
     } finally {
@@ -144,12 +164,21 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
         </div>
         <StatusLine status={status} onRetry={reconnect} />
         {state && <Members state={state} myId={myId} />}
+        {state && <RoomSteamPanel state={state} myId={myId} ready={status === "open"} onLink={linkSteam} />}
       </section>
 
       {host && (
         <section className="flex flex-col gap-2">
           <h2 className="text-lg font-bold">1. 조건 정하고 후보 찾기 <span className="text-sm font-normal text-zinc-500">(방장)</span></h2>
-          <FilterForm filter={filter} genres={genres} linked={false} busy={busy} onChange={setFilter} onSearch={search} />
+          <BasisPicker
+            basis={basis}
+            hostLinked={hostLinked}
+            linkedCount={linkedCount}
+            ownership={ownership}
+            onBasis={setBasisChoice}
+            onOwnership={setOwnership}
+          />
+          <FilterForm filter={filter} genres={genres} linked={basis === "host"} busy={busy} onChange={setFilter} onSearch={search} />
           {error && <p className="text-rose-600">{error}</p>}
         </section>
       )}
@@ -217,6 +246,11 @@ function Members({ state, myId }: { state: RoomState; myId: string }) {
           >
             {m.host && <span title="방장">👑</span>}
             <span className={m.id === myId ? "font-bold" : ""}>{m.name}</span>
+            {m.steam && (
+              <span title={`Steam 연결됨: ${m.steam.nickname} · 게임 ${m.steam.games}개`} className="text-xs">
+                🎮
+              </span>
+            )}
             {m.id === myId && <span className="text-xs text-zinc-500">(나)</span>}
             {!m.online && <span className="text-xs">나감</span>}
             {state.phase === "picking" && m.online && (
@@ -241,6 +275,9 @@ function Candidates({ state, myId, host, onPick }: { state: RoomState; myId: str
   const solo = isSolo(state);
   return (
     <section className="flex flex-col gap-2">
+      {state.basis && state.basis !== "none" && (
+        <p className="text-sm text-zinc-500">{state.basis === "all" ? "🎮 모두의 Steam 취향을 합쳐서 찾은 후보예요" : "🎮 방장 Steam 취향으로 찾은 후보예요"}</p>
+      )}
       <h2 className="text-lg font-bold">
         2. 하고 싶은 게임 고르기{" "}
         <span className="text-sm font-normal text-zinc-500">
@@ -268,6 +305,8 @@ function Candidates({ state, myId, host, onPick }: { state: RoomState; myId: str
                   {g.discountPercent > 0 && <span className="font-bold text-lime-600">-{g.discountPercent}% </span>}
                   <b>{won(g.priceKrw)}</b>
                 </p>
+                {g.owners && g.owners.length > 0 && <p className="text-xs text-emerald-700 dark:text-emerald-300">✔ 가진 사람: {g.owners.join(", ")}</p>}
+                {g.reason && <p className="text-xs text-violet-700 dark:text-violet-300">💡 {g.reason}</p>}
                 {who.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     {who.map((n, i) => (
@@ -353,5 +392,95 @@ function Result({ state, order, host, apply }: { state: RoomState; order: number
         </div>
       )}
     </div>
+  );
+}
+
+const BASIS_LABEL: Record<TasteBasis, string> = { none: "취향 없이", host: "방장 Steam만", all: "모두의 Steam 합치기" };
+
+function BasisPicker(props: {
+  basis: TasteBasis;
+  hostLinked: boolean;
+  linkedCount: number;
+  ownership: GroupOwnership;
+  onBasis: (b: TasteBasis) => void;
+  onOwnership: (o: GroupOwnership) => void;
+}) {
+  const { basis, hostLinked, linkedCount, ownership, onBasis, onOwnership } = props;
+  const disabled: Record<TasteBasis, boolean> = { none: false, host: !hostLinked, all: linkedCount === 0 };
+  return (
+    <fieldset className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+      <legend className="px-1 font-semibold">취향 기준 (Steam)</legend>
+      <div className="flex flex-wrap gap-2">
+        {(["none", "host", "all"] as TasteBasis[]).map((b) => (
+          <label key={b} className={`flex items-center gap-1.5 rounded-full border px-3 py-1 ${disabled[b] ? "opacity-40" : ""} ${basis === b ? "border-violet-600 bg-violet-50 dark:bg-violet-950" : "border-zinc-300 dark:border-zinc-700"}`}>
+            <input type="radio" name="basis" checked={basis === b} disabled={disabled[b]} onChange={() => onBasis(b)} />
+            {BASIS_LABEL[b]}
+            {b === "all" && <span className="text-zinc-500">({linkedCount}명 연결)</span>}
+          </label>
+        ))}
+      </div>
+      {basis === "all" && (
+        <label className="flex flex-wrap items-center gap-2">
+          보유 게임
+          <select
+            value={ownership}
+            onChange={(e) => onOwnership(e.target.value as GroupOwnership)}
+            className="rounded border border-zinc-300 bg-transparent px-1 py-0.5 dark:border-zinc-700"
+          >
+            <option value="any">상관없음 (가진 사람 표시)</option>
+            <option value="nobodyOwns">아무도 안 가진 게임만</option>
+            <option value="everyoneOwns">모두 가진 게임만 (바로 할 수 있어요)</option>
+          </select>
+        </label>
+      )}
+      <p className="text-xs text-zinc-500">
+        {linkedCount === 0
+          ? "아래 'Steam 연결'로 각자 Steam을 넣으면 모두의 취향을 합쳐서 찾을 수 있어요."
+          : basis === "all"
+            ? "연결한 사람마다 같은 무게로 취향을 합쳐요. 플레이 시간이 많은 한 명이 다 정하지 않아요."
+            : basis === "host"
+              ? "방장 Steam 취향과 보유 게임만 봐요."
+              : "평가와 할인만 보고 찾아요."}
+      </p>
+    </fieldset>
+  );
+}
+
+/** 각자 Steam 연결 (선택). 보유 게임 목록은 방장 브라우저에만 가고, 다른 친구에게는 닉네임과 게임 수만 보여요 */
+function RoomSteamPanel({ state, myId, ready, onLink }: { state: RoomState; myId: string; ready: boolean; onLink: (s: RoomSteam | null) => void }) {
+  const me = state.members.find((m) => m.id === myId);
+  const [saved] = useState<UserProfile | null>(() => loadProfile());
+  if (!me) return null;
+  if (me.steam) {
+    return (
+      <p className="flex flex-wrap items-center gap-2 text-sm">
+        🎮 내 Steam 연결됨: <b>{me.steam.nickname}</b> · 게임 {me.steam.games}개
+        <button onClick={() => onLink(null)} className="rounded border px-2 py-0.5 text-xs hover:bg-zinc-100 dark:hover:bg-zinc-800">
+          연결 해제
+        </button>
+      </p>
+    );
+  }
+  const link = (p: UserProfile) => {
+    saveProfile(p);
+    onLink({ nickname: p.nickname, owned: p.owned });
+  };
+  return (
+    <details className="text-sm" open={!!saved}>
+      <summary className="cursor-pointer font-semibold">🎮 내 Steam 연결하기 (선택 — 모두의 취향을 합쳐서 찾을 수 있어요)</summary>
+      <div className="mt-2 flex flex-col gap-2">
+        {saved && (
+          <button
+            disabled={!ready}
+            onClick={() => link(saved)}
+            className="self-start rounded-lg bg-zinc-900 px-3 py-1.5 text-white disabled:opacity-40 dark:bg-zinc-100 dark:text-zinc-900"
+          >
+            저장된 Steam({saved.nickname})으로 연결
+          </button>
+        )}
+        <SteamLink profile={null} tasteSummary={[]} onLinked={link} onUnlink={() => onLink(null)} />
+        <p className="text-xs text-zinc-500">보유 게임 목록은 방장 브라우저로만 가고, 친구들에게는 닉네임과 게임 수만 보여요.</p>
+      </div>
+    </details>
   );
 }

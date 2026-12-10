@@ -16,9 +16,17 @@ export type RoomGame = {
   discountPercent: number;
   reviewDesc: string;
   playersText: string;
+  /** 취향 기준 추천 이유 (Steam 연결 시) */
+  reason?: string | null;
+  /** 이 게임을 가진 사람 (모두의 Steam 합치기 모드, FR-11) */
+  owners?: string[];
 };
 
-export type Member = { id: string; name: string; host: boolean; online: boolean };
+/** 방에서 보이는 Steam 연결 요약. 보유 게임 목록 자체는 방장 브라우저에만 둔다 */
+export type SteamSummary = { nickname: string; games: number };
+export type Member = { id: string; name: string; host: boolean; online: boolean; steam?: SteamSummary | null };
+/** 후보를 찾을 때 취향 기준 (FR-11) */
+export type TasteBasis = "none" | "host" | "all";
 export type Phase = "setup" | "picking" | "spinning" | "done";
 export type SpinBall = { appid: number; name: string; headerImage: string; by: string };
 
@@ -28,6 +36,8 @@ export type RoomState = {
   phase: Phase;
   /** 방장이 정한 검색 조건 (주소창 형식) */
   query: string;
+  /** 후보를 찾은 취향 기준 */
+  basis?: TasteBasis;
   candidates: RoomGame[];
   /** 참여자 ID → 고른 appid 목록 (여럿이면 1개, 혼자면 여러 개) */
   picks: Record<string, number[]>;
@@ -37,7 +47,8 @@ export type RoomState = {
 export type RoomAction =
   | { type: "join"; id: string; name: string; host?: boolean }
   | { type: "leave"; id: string }
-  | { type: "setCandidates"; query: string; candidates: RoomGame[] }
+  | { type: "setCandidates"; query: string; candidates: RoomGame[]; basis?: TasteBasis }
+  | { type: "linkSteam"; id: string; steam: SteamSummary | null }
   | { type: "pick"; id: string; appid: number }
   | { type: "startSpin"; seed: number }
   | { type: "finish" }
@@ -92,12 +103,17 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
       if (onlineCount(s) >= MAX_MEMBERS) return s;
       return { ...s, members: [...s.members, { id: a.id, name, host: !!a.host, online: true }] };
     }
+    case "linkSteam": {
+      const steam = a.steam ? { nickname: cleanName(a.steam.nickname, "Steam"), games: Math.max(0, Math.floor(a.steam.games)) } : null;
+      return { ...s, members: s.members.map((m) => (m.id === a.id ? { ...m, steam } : m)) };
+    }
     case "leave":
       return { ...s, members: s.members.map((m) => (m.id === a.id ? { ...m, online: false } : m)) };
     case "setCandidates":
       return {
         ...s,
         query: a.query,
+        basis: a.basis ?? "none",
         candidates: a.candidates.slice(0, MAX_CANDIDATES),
         picks: {},
         spin: null,
