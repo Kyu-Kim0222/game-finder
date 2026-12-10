@@ -16,7 +16,7 @@
 
 ## Phase 1. 프로젝트 준비
 - [x] T-101 GitHub 저장소 만들기 + 이 문서들 올리기 (github.com/Kyu-Kim0222/game-finder)
-- [ ] T-102 Next.js(TypeScript) + Tailwind + Vitest 초기 설정
+- [x] T-102 Next.js(TypeScript) + Tailwind + Vitest 초기 설정 (+ GitHub Actions CI)
 - [ ] T-103 Vercel 연결, 환경변수(STEAM_API_KEY, ITAD_API_KEY) 등록 (NFR-02)
 
 ## Phase 2. 데이터 수집 (ADR-0002)
@@ -50,4 +50,4 @@
 Steam 로그인(FR-01b), 친구 라이브러리(FR-11), 디스코드 봇(FR-12), 할인 알림(Q-18), 크로스플레이·출시년도 필터
 
 ## 완료 기록
-- 2026-12-10: T-001, T-002, T-005, T-006, T-101 완료
+- 2026-12-10: T-001, T-002, T-005, T-006, T-101, T-102 완료

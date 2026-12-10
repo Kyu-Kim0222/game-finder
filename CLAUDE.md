@@ -19,7 +19,7 @@
 - 모든 Task는 근거가 되는 Spec 요구사항 ID(예: `FR-03`)를 참조한다.
 - 구현 중 명세와 다른 결정을 내렸다면 `plans/decisions/`에 결정 기록(ADR)을 남긴다.
 - 미정 사항은 추측으로 채우지 말고 Spec의 **열린 질문(Open Questions)** 에 적는다.
-- 현재 단계: **Spec 확정, Phase 0 확인 작업(T-003~T-009)과 Phase 1 준비 중** (기능 코드는 Phase 1 설정 후부터)
+- 현재 단계: **Phase 1 진행 중** (T-102 초기 설정 완료. 남은 것: Phase 0 확인 작업 T-003~T-009, T-103 Vercel 연결)
 
 ## 3. 문서 작성 규칙
 - 모든 문서는 **한국어**로 작성한다. (코드, 식별자, API 이름은 영어 허용)
@@ -34,6 +34,8 @@
 - API 키(Steam Web API Key, ITAD API Key 등)는 **절대 저장소에 커밋하지 않는다.** `.env` 사용, `.env.example`만 커밋.
 - 외부 API 호출은 `src/lib/adapters/`의 어댑터로만 한다. 테스트에서는 실제 API를 부르지 않고 저장된 샘플 응답을 쓴다.
 - 새 기능은 테스트와 함께 작성한다.
+- 작업을 마치기 전에 `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`가 모두 통과해야 한다.
+- Next.js 16은 이전 버전과 다른 점이 많다. 코드를 쓰기 전에 `node_modules/next/dist/docs/`의 해당 안내를 확인한다 (AGENTS.md).
 
 ## 5. 외부 서비스 이용 원칙
 - Steam, IsThereAnyDeal(ITAD) 등 외부 서비스의 **이용약관과 API 정책**을 따른다. 스크래핑보다 공식 API를 우선한다.
