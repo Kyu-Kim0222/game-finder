@@ -10,7 +10,7 @@
 - [x] T-003 Steam 상점 응답 실제 확인: Metacritic, 한국어 지원, 분류 ID, 원화 가격 (Q-20)
 - [x] T-004 ITAD API 키 발급 + country=KR 동작 확인 (Q-19)
 - [x] T-007 PCGamingWiki Cargo 조회 시험 → 권한 거부 (Q-21)
-- [ ] T-007b PCGamingWiki 문서 원문(MediaWiki API)으로 인원수 읽기 시험 + 30개 샘플 정확도 검증 (ADR-0004)
+- [x] T-007b PCGamingWiki 문서 원문(MediaWiki API)으로 인원수 읽기 시험 + 30개 샘플 정확도 검증 (ADR-0004) → 26/30 확보
 - [ ] T-008 gg.deals API 무료 여부 확인 (Q-22)
 - [ ] T-009 판매처 분류표 작성 → `docs/research/판매처-분류.md` (FR-09b)
 - [x] T-006 사용자 검토 후 Spec 상태를 "확정"으로 변경
@@ -53,3 +53,4 @@ Steam 로그인(FR-01b), 친구 라이브러리(FR-11), 디스코드 봇(FR-12),
 ## 완료 기록
 - 2026-12-10: T-001, T-002, T-005, T-006, T-101, T-102 완료
 - 2026-12-10: T-003, T-004, T-007 완료 (실제 API 확인)
+- 2026-12-10: T-007b 완료 (PCGamingWiki 인원수 확보 방법 확정)
