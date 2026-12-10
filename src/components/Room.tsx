@@ -1,18 +1,33 @@
 "use client";
 // 같이 고르기 방 화면 (기능 명세 05): 참여자 목록 → (방장) 후보 찾기 → 각자 고르기 → 구슬 추첨
 // sessionStorage·localStorage를 쓰므로 브라우저에서만 그린다 (RoomLoader가 ssr: false로 불러온다)
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { GroupOwnership, RecommendResult } from "@/lib/recommend/recommend";
 import type { SearchFilter, UserProfile } from "@/lib/types";
 import { DEFAULT_FILTER, filterFromParams, filterToParams } from "@/lib/recommend/query";
 import { playersText, won } from "@/lib/format";
-import { MAX_SOLO_PICKS, isSolo, pickersByGame, type RoomGame, type RoomState, type TasteBasis } from "@/lib/room/state";
+import {
+  DRAW_KINDS,
+  MAX_SOLO_PICKS,
+  isSolo,
+  oldMaidEntries,
+  oldMaidOrder,
+  pickersByGame,
+  type DrawKind,
+  type RoomGame,
+  type RoomState,
+  type TasteBasis,
+} from "@/lib/room/state";
+import { isOver, targetOf } from "@/lib/minigames/oldMaid";
 import { isHostTab, savedHostQuery, useRoom, type RoomSteam, type RoomStatus } from "@/lib/room/useRoom";
 import { loadProfile, saveProfile } from "@/lib/profileStore";
 import { FilterForm } from "./FilterForm";
 import { SteamLink } from "./SteamLink";
 import { MarbleRace } from "./MarbleRace";
+import { WheelSpin } from "./minigames/WheelSpin";
+import { LadderGame } from "./minigames/LadderGame";
+import { OldMaidGame } from "./minigames/OldMaidGame";
 
 const NAME_KEY = "gf.roomName";
 
@@ -73,7 +88,8 @@ function toRoomGame(r: RecommendResult["items"][number]): RoomGame {
 const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 
 function RoomView({ code, genres, host, name }: { code: string; genres: string[]; host: boolean; name: string }) {
-  const { state, status, myId, apply, pick, linkSteam, steamLists, reconnect } = useRoom(code, host, name);
+  const { state, status, myId, apply, pick, omDraw, linkSteam, steamLists, reconnect } = useRoom(code, host, name);
+  const [kind, setKind] = useState<DrawKind>("marble");
   const [basisChoice, setBasisChoice] = useState<TasteBasis | null>(null);
   const [ownership, setOwnership] = useState<GroupOwnership>("any");
   // 방장이 새로고침하면 저장된 조건을 다시 보여준다
@@ -87,7 +103,21 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
   const [copied, setCopied] = useState(false);
 
   const round = state?.spin?.round ?? 0;
-  const order = finished?.round === round ? finished.order : null;
+  const spinKind = state?.spin?.kind ?? "marble";
+  const order = state && spinKind === "oldMaid" ? oldMaidOrder(state) : finished?.round === round ? finished.order : null;
+
+  // 도둑잡기: 차례인 사람이 나갔으면 방장이 대신 아무 카드나 뽑아 준다 (멈추지 않게)
+  const om = state?.oldMaid;
+  const turnPlayer = om && !isOver(om) ? om.players[om.turn] : null;
+  const turnOffline = !!turnPlayer && state?.members.find((m) => m.id === turnPlayer.id)?.online === false;
+  useEffect(() => {
+    if (!host || !om || !turnPlayer || !turnOffline) return;
+    const t = setTimeout(() => {
+      const hand = om.players[targetOf(om)].hand.length;
+      apply({ type: "omDraw", id: turnPlayer.id, index: Math.floor(Math.random() * hand) });
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [host, om, turnPlayer, turnOffline, apply]);
 
   // 취향 기준: 고른 게 없으면 연결한 사람 수로 정한다 (2명 이상 → 모두 합치기)
   const linkedCount = state?.members.filter((m) => m.online && m.steam).length ?? 0;
@@ -186,13 +216,19 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
       {state && <Candidates state={state} myId={myId} host={host} onPick={pick} />}
 
       {host && state && (state.phase === "picking" || state.phase === "done") && state.candidates.length > 0 && (
-        <SpinButton state={state} onStart={() => apply({ type: "startSpin", seed: randomSeed() })} />
+        <SpinButton state={state} kind={kind} onKind={setKind} onStart={() => apply({ type: "startSpin", seed: randomSeed(), kind })} />
       )}
 
       {state?.spin && (state.phase === "spinning" || state.phase === "done") && (
         <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-bold">3. 구슬 추첨 {state.spin.round > 1 && <span className="text-sm font-normal text-zinc-500">({state.spin.round}번째)</span>}</h2>
-          <MarbleRace key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />
+          <h2 className="text-lg font-bold">
+            3. {DRAW_KINDS.find((d) => d.kind === spinKind)?.label}{" "}
+            {state.spin.round > 1 && <span className="text-sm font-normal text-zinc-500">({state.spin.round}번째)</span>}
+          </h2>
+          {spinKind === "marble" && <MarbleRace key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />}
+          {spinKind === "wheel" && <WheelSpin key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />}
+          {spinKind === "ladder" && <LadderGame key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />}
+          {spinKind === "oldMaid" && state.oldMaid && <OldMaidGame om={state.oldMaid} balls={state.spin.balls} myId={myId} onDraw={omDraw} />}
           {order && <Result state={state} order={order} host={host} apply={apply} />}
         </section>
       )}
@@ -333,21 +369,44 @@ function Candidates({ state, myId, host, onPick }: { state: RoomState; myId: str
   );
 }
 
-function SpinButton({ state, onStart }: { state: RoomState; onStart: () => void }) {
+function SpinButton({ state, kind, onKind, onStart }: { state: RoomState; kind: DrawKind; onKind: (k: DrawKind) => void; onStart: () => void }) {
   const balls = Object.values(state.picks).reduce((n, p) => n + p.length, 0);
   const waiting = state.members.filter((m) => m.online && !(state.picks[m.id] ?? []).length).map((m) => m.name);
+  const players = oldMaidEntries(state).length;
+  const disabled = kind === "oldMaid" ? players < 2 : balls === 0;
+  const label = DRAW_KINDS.find((d) => d.kind === kind)!;
   return (
-    <div className="sticky bottom-3 z-10 flex flex-col items-center gap-1 rounded-xl bg-white/90 p-3 shadow-lg backdrop-blur dark:bg-zinc-900/90">
+    <div className="sticky bottom-3 z-10 flex flex-col items-center gap-2 rounded-xl bg-white/90 p-3 shadow-lg backdrop-blur dark:bg-zinc-900/90">
+      <div className="flex flex-wrap justify-center gap-1.5" role="radiogroup" aria-label="미니게임">
+        {DRAW_KINDS.map((d) => (
+          <button
+            key={d.kind}
+            role="radio"
+            aria-checked={kind === d.kind}
+            onClick={() => onKind(d.kind)}
+            title={d.help}
+            className={`rounded-full border px-3 py-1 text-sm ${kind === d.kind ? "border-violet-600 bg-violet-600 text-white" : "border-zinc-300 dark:border-zinc-700"}`}
+          >
+            {d.label}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-zinc-500">
+        {label.help}
+        {kind === "oldMaid" && players < 2 && " — 게임을 고른 사람이 2명 이상이어야 해요"}
+      </p>
       {waiting.length > 0 && <p className="text-sm text-zinc-500">아직 안 고른 사람: {waiting.join(", ")}</p>}
       <button
-        disabled={balls === 0}
+        disabled={disabled}
         onClick={() => {
           if (waiting.length > 0 && !window.confirm(`${waiting.join(", ")}님이 아직 안 골랐어요. 그래도 시작할까요?`)) return;
           onStart();
         }}
         className="w-full max-w-sm rounded-lg bg-violet-600 py-3 text-base font-bold text-white hover:bg-violet-700 disabled:opacity-40"
       >
-        {state.phase === "done" ? `🎲 같은 선택으로 다시 추첨 (구슬 ${balls}개)` : `🎲 추첨 시작 (구슬 ${balls}개)`}
+        {kind === "oldMaid"
+          ? `${state.phase === "done" ? "다시 " : ""}${label.label} 시작 (${players}명)`
+          : `${state.phase === "done" ? "같은 선택으로 다시 " : ""}${label.label} 시작 (${balls}개)`}
       </button>
     </div>
   );
@@ -360,7 +419,9 @@ function Result({ state, order, host, apply }: { state: RoomState; order: number
   const game = state.candidates.find((g) => g.appid === win.appid);
   return (
     <div className="flex flex-col gap-3 rounded-xl border-2 border-violet-500 p-4">
-      <p className="text-sm font-bold text-violet-700 dark:text-violet-300">🎉 오늘 같이 할 게임</p>
+      <p className="text-sm font-bold text-violet-700 dark:text-violet-300">
+        {state.spin?.kind === "oldMaid" ? `🏆 ${win.by}님이 이겼어요! 오늘 같이 할 게임` : "🎉 오늘 같이 할 게임"}
+      </p>
       <div className="flex flex-wrap items-center gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element -- Steam 이미지 */}
         {win.headerImage && <img src={win.headerImage} alt="" className="w-56 rounded-lg" />}
