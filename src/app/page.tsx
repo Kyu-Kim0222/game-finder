@@ -1,14 +1,22 @@
-// 메인(검색) 화면 — Plan.md 8절. 실제 검색·결과 화면은 Phase 3(T-303)에서 구현한다.
+// 메인(검색) 화면 — Plan.md 8절
+import { Suspense } from "react";
+import { Finder } from "@/components/Finder";
+import { allGenres, dataUpdatedAt, games } from "@/lib/data";
+import { dateTimeKo } from "@/lib/format";
+
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col items-center justify-center gap-4 px-6 py-24 text-center">
-      <h1 className="text-3xl font-bold">게임 찾아줘</h1>
-      <p className="text-zinc-600 dark:text-zinc-400">
-        친구들과 함께 할 게임을 인원수·가격·평가로 찾고, 최저가까지 알려드려요.
-      </p>
-      <p className="rounded-full bg-zinc-100 px-4 py-1 text-sm text-zinc-500 dark:bg-zinc-900">
-        준비 중이에요
-      </p>
+    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
+      <header className="flex flex-col gap-1">
+        <h1 className="text-3xl font-bold">게임 찾아줘</h1>
+        <p className="text-zinc-600 dark:text-zinc-400">친구들과 함께 할 게임을 인원수·가격·평가로 찾고, 최저가까지 알려드려요.</p>
+        <p className="text-xs text-zinc-500">
+          멀티 게임 {games.length.toLocaleString("ko-KR")}개 · 가격 기준 {dateTimeKo(dataUpdatedAt)}
+        </p>
+      </header>
+      <Suspense fallback={<p className="text-zinc-500">불러오는 중…</p>}>
+        <Finder genres={allGenres} gameCount={games.length} />
+      </Suspense>
     </main>
   );
 }

@@ -38,6 +38,13 @@ describe("Steam 상점 appdetails", () => {
     expect(modesFromCategories(d.categoryIds)).toMatchObject({ onlineCoop: true, onlinePvp: false, local: false, anyMultiplayer: true });
   });
 
+  it("온라인/로컬 구분이 없는 PvP·멀티 게임은 온라인으로 본다 (CS2, Dota 2)", () => {
+    expect(modesFromCategories([1, 49])).toMatchObject({ onlinePvp: true, onlineCoop: false });
+    expect(modesFromCategories([1])).toMatchObject({ onlinePvp: true, anyMultiplayer: true });
+    expect(modesFromCategories([1, 24])).toMatchObject({ local: true, onlinePvp: false });
+    expect(modesFromCategories([2])).toMatchObject({ anyMultiplayer: false });
+  });
+
   it("실패 응답은 null", () => {
     expect(parseAppDetails(1, { "1": { success: false } })).toBeNull();
   });
@@ -136,5 +143,32 @@ describe("SteamSpy", () => {
   it("태그는 표 수가 많은 순", () => {
     expect(topTags({ Indie: 5, "Co-op": 50, Action: 20 }, 2)).toEqual(["Co-op", "Action"]);
     expect(topTags([], 2)).toEqual([]);
+  });
+});
+
+import { parseSteamInput } from "@/lib/steam/parseInput";
+import { parseOwnedGames } from "@/lib/adapters/steamUser";
+
+describe("Steam 입력 해석 (기능 명세 01 3.1)", () => {
+  it.each([
+    ["76561198000000000", { kind: "steamid", steamId: "76561198000000000" }],
+    ["https://steamcommunity.com/profiles/76561198000000000/", { kind: "steamid", steamId: "76561198000000000" }],
+    ["https://steamcommunity.com/id/myname/", { kind: "vanity", vanity: "myname" }],
+    ["myname", { kind: "vanity", vanity: "myname" }],
+    ["https://example.com/x y", { kind: "invalid" }],
+    ["  ", { kind: "invalid" }],
+  ])("%s", (input, expected) => {
+    expect(parseSteamInput(input)).toEqual(expected);
+  });
+});
+
+describe("보유 게임", () => {
+  it("비공개 프로필(빈 response)은 null", () => {
+    expect(parseOwnedGames({ response: {} })).toBeNull();
+  });
+  it("플레이 시간(분)을 읽는다", () => {
+    expect(parseOwnedGames({ response: { games: [{ appid: 550, playtime_forever: 7140, playtime_2weeks: 30 }] } })).toEqual([
+      { appid: 550, minutes: 7140, minutes2w: 30 },
+    ]);
   });
 });

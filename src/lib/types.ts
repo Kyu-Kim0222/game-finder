@@ -56,13 +56,16 @@ export type Game = {
   priceUpdatedAt: string;
 };
 
-/** 브라우저에만 저장하는 사용자 정보 (NFR-05) */
+/** 보유 게임 하나와 플레이 시간(분) */
+export type OwnedGame = { appid: number; minutes: number; minutes2w: number };
+
+/** 브라우저에만 저장하는 사용자 정보 (NFR-05). 취향 벡터는 요청 때마다 서버에서 계산한다 */
 export type UserProfile = {
   steamId: string;
   nickname: string;
-  ownedAppIds: number[];
-  /** 장르별 취향 가중치 (Plan.md 6절) */
-  tasteVector: Record<string, number>;
+  avatar: string;
+  owned: OwnedGame[];
+  linkedAt: string;
 };
 
 export type SortOrder = "recommended" | "rating" | "price" | "discount";

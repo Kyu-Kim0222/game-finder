@@ -101,20 +101,19 @@ export async function getPrices(appids: number[]) {
   return out;
 }
 
-/** 분류 ID로 멀티 유형 판단 */
+/** 분류 ID로 멀티 유형 판단.
+ * "PvP"(49)나 "협동"(9)만 있고 온라인/로컬 구분이 없으면 온라인으로 본다 (예: Counter-Strike 2, Dota 2).
+ * "멀티플레이어"(1)만 있으면 온라인 대전으로 본다. */
 export function modesFromCategories(ids: number[]) {
   const has = (...xs: number[]) => xs.some((x) => ids.includes(x));
-  return {
-    onlineCoop: has(CATEGORY.onlineCoop, CATEGORY.lanCoop),
-    onlinePvp: has(CATEGORY.onlinePvp, CATEGORY.lanPvp),
-    local: has(CATEGORY.sharedScreen, CATEGORY.sharedScreenCoop, CATEGORY.sharedScreenPvp),
-    anyMultiplayer: has(
-      CATEGORY.multiplayer,
-      CATEGORY.coop,
-      CATEGORY.onlineCoop,
-      CATEGORY.onlinePvp,
-      CATEGORY.pvp,
-      CATEGORY.sharedScreen,
-    ),
-  };
+  const local = has(CATEGORY.sharedScreen, CATEGORY.sharedScreenCoop, CATEGORY.sharedScreenPvp);
+  let onlineCoop = has(CATEGORY.onlineCoop, CATEGORY.lanCoop);
+  let onlinePvp = has(CATEGORY.onlinePvp, CATEGORY.lanPvp);
+  const anyMultiplayer = has(CATEGORY.multiplayer, CATEGORY.coop, CATEGORY.onlineCoop, CATEGORY.onlinePvp, CATEGORY.pvp, CATEGORY.sharedScreen);
+  if (!onlineCoop && !onlinePvp && !local) {
+    if (has(CATEGORY.coop)) onlineCoop = true;
+    if (has(CATEGORY.pvp)) onlinePvp = true;
+    if (!onlineCoop && !onlinePvp && has(CATEGORY.multiplayer)) onlinePvp = true;
+  }
+  return { onlineCoop, onlinePvp, local, anyMultiplayer };
 }
