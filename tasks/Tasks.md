@@ -21,9 +21,9 @@
 - [ ] T-103 Vercel 연결, 환경변수(STEAM_API_KEY, ITAD_API_KEY) 등록 (NFR-02)
 
 ## Phase 2. 데이터 수집 (ADR-0002)
-- [ ] T-201 외부 API 어댑터: pcgw, steam 상점, steam 리뷰 (+ 단위 테스트, 응답은 저장된 샘플로 모킹)
-- [ ] T-202 수집 스크립트 → `data/games.json` (FR-04, 05, 05b, 06, 07)
-- [ ] T-203 GitHub Actions 매일 실행 + 실패 시 이전 데이터 유지
+- [x] T-201 외부 API 어댑터: pcgw, steam 상점, steam 리뷰, steamspy, itad (+ 단위 테스트, 응답은 저장된 샘플로 모킹)
+- [x] T-202 수집 스크립트 → `data/games.json` (FR-04, 05, 05b, 06, 07) — 후보 목록은 ADR-0005
+- [x] T-203 GitHub Actions 매일 실행 + 실패 시 이전 데이터 유지 (`.github/workflows/collect.yml`)
 
 ## Phase 3. 추천 (MVP 핵심)
 - [ ] T-301 필터 함수 (FR-03) + 테스트

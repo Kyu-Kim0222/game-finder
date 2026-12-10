@@ -20,9 +20,13 @@ export type Game = {
   appid: number;
   /** 한국어 이름 우선 */
   name: string;
+  /** Steam 영어 이름 (PCGamingWiki 조회용) */
+  englishName: string;
   headerImage: string;
-  /** Steam 장르 */
+  /** Steam 장르 (한국어) */
   genres: string[];
+  /** SteamSpy 사용자 태그 상위 10개 (영어). 취향 분석용 */
+  tags: string[];
   multiplayer: {
     onlineCoop: boolean;
     onlinePvp: boolean;
@@ -31,7 +35,8 @@ export type Game = {
     onlineMaxPlayers: number | null;
     localMaxPlayers: number | null;
   };
-  korean: { interface: boolean; subtitles: boolean; audio: boolean };
+  /** Steam 상점 언어 목록 기준. 인터페이스/자막 구분은 불가 (docs/research/steam-api.md) */
+  korean: { supported: boolean; audio: boolean };
   /** Steam 한국 상점 가격(원화) (FR-07, NFR-07) */
   price: { krw: number; initialKrw: number; discountPercent: number; isFree: boolean };
   reviews: {
@@ -41,8 +46,14 @@ export type Game = {
   };
   /** Metacritic 점수, 없으면 null (ADR-0003) */
   metacritic: number | null;
-  /** 수집 시각 ISO 문자열 (NFR-04) */
-  updatedAt: string;
+  /** ITAD 게임 ID와 역대 최저가(원). ITAD 키가 없으면 null */
+  itad: { id: string; historyLowKrw: number | null } | null;
+  /** PCGamingWiki 문서 제목 (출처 표시용) */
+  pcgwTitle: string | null;
+  /** 상세 정보(평가·인원 등) 수집 시각 ISO 문자열 */
+  detailsUpdatedAt: string;
+  /** 가격 수집 시각 ISO 문자열 (NFR-04) */
+  priceUpdatedAt: string;
 };
 
 /** 브라우저에만 저장하는 사용자 정보 (NFR-05) */

@@ -37,7 +37,8 @@
 | Steam Web API `GetOwnedGames`, `ResolveVanityURL` | 보유 게임·플레이 시간, 별명→ID | 필요 | 사용자 연동 시 | FR-01, 02 | `docs/research/steam-api.md` |
 | Steam 상점 `appdetails` (cc=kr, l=koreana) | 이름, 가격(원화), 분류, 장르, 한국어 지원, Metacritic | 불필요 | 매일 수집 | FR-04, 06, 07 | 〃 |
 | Steam 리뷰 `GetAppReviews` (전체 / 한국어) | 평가 등급, 긍정 비율 | 선택 | 매일 수집 | FR-05, 05b | 〃 |
-| PCGamingWiki API | 온라인/로컬 최대 인원 | 불필요 | 주 1회 수집 | FR-04 | ADR-0004 |
+| PCGamingWiki API (문서 원문) | 온라인/로컬 최대 인원 | 불필요 | 매일 수집(오래된 것부터) | FR-04 | ADR-0004 |
+| SteamSpy API | 멀티 게임 후보 목록, 사용자 태그 | 불필요 | 매일 수집 | FR-04 | ADR-0005 |
 | IsThereAnyDeal API | 판매처별 가격, 역대 최저가 | 필요 | 상세 화면 열 때 (+캐시) | FR-08, 09 | `docs/research/itad-api.md` |
 | gg.deals API | 키 판매처 가격 | 필요 | 상세 화면 열 때 (+캐시) | FR-09b | 무료 여부 확인 필요 |
 | 환율 API (Frankfurter) | 달러/유로 → 원화 환산 | 불필요 | 하루 1회 캐시 | FR-09 | |
@@ -85,7 +86,7 @@ type SearchFilter = { players: number; priceMin: number; priceMax: number; minRe
 6. **추천 이유 문구:** 취향 벡터에서 가장 크게 기여한 장르로 생성
 
 ## 7. 데이터 수집 파이프라인 (ADR-0002)
-1. PCGamingWiki에서 "멀티플레이 지원 + Steam 앱 ID 있음" 게임 목록과 최대 인원을 가져온다 (주 1회).
+1. SteamSpy 태그로 멀티 게임 후보를 모은다 (ADR-0005). 최대 인원은 PCGamingWiki 문서 원문에서 읽는다 (ADR-0004).
 2. 각 게임의 Steam 상점 정보(한국 지역)와 리뷰 요약(전체, 한국어)을 가져온다 (매일).
    - 요청 사이에 쉬는 시간을 둬서 Steam 요청 제한을 지킨다. 한 번에 다 못 하면 오래된 것부터 나눠서 갱신.
 3. 리뷰 100개 미만, DLC, 판매 중지 게임은 뺀다.
@@ -124,3 +125,4 @@ tests/
 ## 변경 이력
 - 2026-12-10: 뼈대 작성
 - 2026-12-10: v0.2 — 스택·아키텍처·데이터 모델·추천 로직·수집 파이프라인·화면 목록 작성
+- 2026-12-10: 수집 파이프라인에 SteamSpy 후보 목록 반영 (ADR-0005)

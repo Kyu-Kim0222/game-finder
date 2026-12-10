@@ -1,0 +1,39 @@
+# 매일 게임 데이터를 수집해 data/games.json을 갱신한다 (ADR-0002, T-203).
+# 수집이 실패하면 커밋하지 않으므로 이전 데이터가 그대로 남는다.
+name: Collect game data
+on:
+  schedule:
+    - cron: "0 18 * * *" # 매일 한국 시간 새벽 3시
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: "상세 정보를 새로 모을 게임 수"
+        default: "300"
+permissions:
+  contents: write
+concurrency:
+  group: collect
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run collect -- --limit "${{ github.event.inputs.limit || '300' }}"
+        env:
+          # 선택: 저장소 Settings > Secrets에 ITAD_API_KEY를 넣으면 역대 최저가도 모은다
+          ITAD_API_KEY: ${{ secrets.ITAD_API_KEY }}
+      - name: 변경된 데이터 커밋
+        run: |
+          if git diff --quiet data/; then echo "변경 없음"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          git commit -m "data: 게임 데이터 자동 갱신 ($(date -u +%Y-%m-%d))"
+          git push
