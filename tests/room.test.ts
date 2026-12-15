@@ -72,6 +72,15 @@ describe("같이 고르기 방 (FR-14, FR-15)", () => {
     expect(s.phase).toBe("picking");
   });
 
+  it("사람마다 두드러진 취향을 모두에게 같이 보여준다 (FR-18)", () => {
+    const s = run([
+      ...threeFriends,
+      { type: "setCandidates", query: "x", candidates: [game(9)], basis: "all", signatures: [{ name: "친구1", features: ["로그라이크", "덱빌딩", "넘침"] }] },
+    ]);
+    expect(s.signatures).toEqual([{ name: "친구1", features: ["로그라이크", "덱빌딩"] }]);
+    expect(run([...threeFriends]).signatures).toEqual([]);
+  });
+
   it("후보에 없는 게임은 고를 수 없다", () => {
     const s = run([...threeFriends, { type: "pick", id: "f1", appid: 999 }]);
     expect(s.picks.f1).toBeUndefined();

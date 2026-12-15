@@ -171,7 +171,7 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
       if (!res.ok) throw new Error(body.error);
       const items = (body as RecommendResult).items.map(toRoomGame);
       if (items.length === 0) setError((body as RecommendResult).hint ?? "조건에 맞는 게임이 없어요");
-      apply({ type: "setCandidates", query, candidates: items, basis });
+      apply({ type: "setCandidates", query, candidates: items, basis, signatures: (body as RecommendResult).signatures ?? [] });
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "검색에 실패했어요");
     } finally {
@@ -346,6 +346,12 @@ function Candidates({ state, myId, host, onPick }: { state: RoomState; myId: str
     <section className="flex flex-col gap-2">
       {state.basis && state.basis !== "none" && (
         <p className="text-sm text-zinc-500">{state.basis === "all" ? "🎮 모두의 Steam 취향을 합쳐서 찾은 후보예요" : "🎮 방장 Steam 취향으로 찾은 후보예요"}</p>
+      )}
+      {state.basis === "all" && (state.signatures?.length ?? 0) > 0 && (
+        <p className="text-sm text-zinc-500">
+          🎯 각자 특히 많이 한 종류도 섞었어요:{" "}
+          {state.signatures!.map((x) => `${x.name} — ${x.features.join("·")}`).join(" / ")}
+        </p>
       )}
       <h2 className="text-lg font-bold">
         2. 하고 싶은 게임 고르기{" "}

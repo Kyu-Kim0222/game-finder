@@ -1,6 +1,6 @@
 // 점수 계산 (Plan.md 6절). 모두 순수 함수.
 import type { Game, OwnedGame } from "@/lib/types";
-import { WAIT_FOR_SALE_RATIO } from "./constants";
+import { SIGNATURE_MARGIN, SIGNATURE_MAX, SIGNATURE_MIN_SHARE, WAIT_FOR_SALE_RATIO } from "./constants";
 
 /** 긍정 비율의 윌슨 하한값(95%). 리뷰가 적은 게임이 과대평가되지 않게 한다 */
 export function wilsonLowerBound(positive: number, total: number, z = 1.96): number {
@@ -35,6 +35,8 @@ const NOT_TASTE = new Set([
   "Multiplayer", "Co-op", "Online Co-Op", "Local Co-Op", "Local Multiplayer", "PvP", "Online PvP",
   "Massively Multiplayer", "Singleplayer", "Free to Play", "Early Access", "Great Soundtrack",
   "Controller", "Split Screen", "Cross-Platform Multiplayer", "4 Player Local",
+  // 콘텐츠 표시·기술 태그는 취향 이유로 어색하다
+  "Sexual Content", "Nudity", "Gore", "Violent", "Blood", "Mature", "Moddable", "VR", "Classic",
 ]);
 
 /** 게임의 특징: 태그(영어) + 장르(한국어) */
@@ -89,4 +91,26 @@ export function tasteScore(taste: TasteVector, g: Game): { score: number; top: s
 /** 취향 벡터에서 가장 큰 특징 n개 */
 export function topFeatures(taste: TasteVector, n = 3): string[] {
   return [...taste.entries()].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k]) => k);
+}
+
+/**
+ * 한 사람만 특히 많이 한 종류 (FR-18, ADR-0012).
+ * 자기 취향에서 비중이 minShare 이상이고, 다른 사람들 평균보다 margin 이상 높으며 그 평균의 2배 이상인 종류를 n개까지.
+ * (다 같이 많이 한 종류는 이미 공통 취향에 들어가므로 빼고, 다른 사람들은 덜 한 종류만 고른다)
+ */
+export function signatureFeatures(
+  mine: TasteVector,
+  others: TasteVector[],
+  n = SIGNATURE_MAX,
+  minShare = SIGNATURE_MIN_SHARE,
+  margin = SIGNATURE_MARGIN,
+): string[] {
+  const live = others.filter((v) => v.size > 0);
+  const othersAvg = (f: string) => (live.length ? live.reduce((s, v) => s + (v.get(f) ?? 0), 0) / live.length : 0);
+  return [...mine.entries()]
+    .map(([f, x]) => ({ f, x, avg: othersAvg(f), d: x - othersAvg(f) }))
+    .filter((e) => e.x >= minShare && e.d >= margin && e.x >= 2 * e.avg)
+    .sort((a, b) => b.d - a.d)
+    .slice(0, n)
+    .map((e) => e.f);
 }

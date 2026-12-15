@@ -1,6 +1,6 @@
 // 추천 결과 만들기 (FR-04, FR-10, 기능 명세 03). 순수 함수.
 import type { Game, OwnedGame, SearchFilter } from "@/lib/types";
-import { OWNED_SHELF_SIZE, PAGE_SIZE, WEIGHTS, labelOf } from "./constants";
+import { LANE_EVERY, LANE_PER, OWNED_SHELF_SIZE, PAGE_SIZE, SOLO_LANES, WEIGHTS, labelOf } from "./constants";
 import { matchesFilter, multiModesOf } from "./filter";
 import { effectiveFilter } from "./query";
 import {
@@ -8,8 +8,10 @@ import {
   buildTasteVector,
   type TasteVector,
   dealScore,
+  featuresOf,
   isHistoricalLow,
   ratingScore,
+  signatureFeatures,
   tasteScore,
   topFeatures,
   worthWaiting,
@@ -31,6 +33,8 @@ export type RecommendResult = {
   items: Recommendation[];
   ownedShelf: Recommendation[];
   tasteSummary: string[];
+  /** 여럿일 때: 사람마다 두드러진 취향 (FR-18) */
+  signatures?: { name: string; features: string[] }[];
   hint: string | null;
 };
 
@@ -49,6 +53,59 @@ function sortItems(items: Recommendation[], sort: SearchFilter["sort"]) {
     discount: (a, b) => b.game.price.discountPercent - a.game.price.discountPercent,
   };
   return items.sort((a, b) => by[sort](a, b) || b.game.reviews.all.total - a.game.reviews.all.total);
+}
+
+/** 취향 줄: 이 종류들 중 하나라도 있는 게임을 끌어올린다. reason은 끌어올렸을 때 붙는 문구 */
+export type Lane = { features: string[]; reason: (feature: string) => string };
+
+/**
+ * 추천순 결과에 취향 줄 게임을 섞는다 (FR-18, ADR-0012).
+ * every칸마다 한 칸은 줄을 돌아가며 그 줄의 가장 높은 게임으로 채우고, 줄마다 최대 perLane개.
+ * 나머지 칸은 원래 순서대로. 게임은 한 번만 나온다.
+ */
+export function interleaveLanes(
+  ranked: Recommendation[],
+  lanes: Lane[],
+  every = LANE_EVERY,
+  perLane = LANE_PER,
+): Recommendation[] {
+  if (lanes.length === 0) return ranked;
+  const taken = new Set<number>();
+  const queues = lanes.map((lane) => ({
+    lane,
+    items: ranked.filter((r) => featuresOf(r.game).some((f) => lane.features.includes(f))),
+    i: 0,
+    used: 0,
+  }));
+  let turn = 0;
+  const takeLane = (): Recommendation | null => {
+    for (let k = 0; k < queues.length; k++) {
+      const q = queues[(turn + k) % queues.length];
+      if (q.used >= perLane) continue;
+      while (q.i < q.items.length && taken.has(q.items[q.i].game.appid)) q.i++;
+      if (q.i >= q.items.length) continue;
+      const r = q.items[q.i];
+      q.used++;
+      turn = (turn + k + 1) % queues.length;
+      const feature = q.lane.features.find((f) => featuresOf(r.game).includes(f))!;
+      return { ...r, reason: q.lane.reason(feature) };
+    }
+    return null;
+  };
+  let m = 0;
+  const takeMain = (): Recommendation | null => {
+    while (m < ranked.length && taken.has(ranked[m].game.appid)) m++;
+    return m < ranked.length ? ranked[m] : null;
+  };
+  const out: Recommendation[] = [];
+  for (;;) {
+    const slot = out.length % every === every - 1;
+    const r = (slot ? takeLane() : null) ?? takeMain();
+    if (!r) break;
+    taken.add(r.game.appid);
+    out.push(r);
+  }
+  return out;
 }
 
 /** 결과가 없을 때 가격 상한을 올리면 몇 개가 나오는지 알려준다 (기능 명세 02 6절) */
@@ -87,7 +144,16 @@ export function recommend(
     };
   };
 
-  const matched = sortItems(games.filter((g) => matchesFilter(g, f, owned)).map(score), f.sort);
+  const sorted = sortItems(games.filter((g) => matchesFilter(g, f, owned)).map(score), f.sort);
+  // 혼자일 때: 많이 한 종류 상위 몇 개가 첫 화면에 골고루 나오게 (FR-18)
+  const lanes: Lane[] =
+    f.sort === "recommended"
+      ? topFeatures(taste, SOLO_LANES).map((feat) => ({
+          features: [feat],
+          reason: (x) => `많이 하신 '${labelOf(x)}' 게임과 비슷해요`,
+        }))
+      : [];
+  const matched = interleaveLanes(sorted, lanes);
 
   const ownedShelf =
     f.owned === "notOwned" && owned.size > 0
@@ -163,7 +229,24 @@ export function recommendGroup(
     if (ownership === "everyoneOwns") return people.length > 0 && n === people.length;
     return true;
   };
-  const matched = sortItems(games.filter((g) => matchesFilter(g, f, none) && ownershipOk(g)).map(score), f.sort);
+  const sorted = sortItems(games.filter((g) => matchesFilter(g, f, none) && ownershipOk(g)).map(score), f.sort);
+  // 사람마다 두드러진 취향: 다른 사람이 안 해도 그 사람 몫으로 섞는다 (FR-18, ADR-0012)
+  const signatures = people.map((p, i) =>
+    signatureFeatures(
+      p.taste,
+      people.filter((_, j) => j !== i).map((o) => o.taste),
+    ),
+  );
+  const lanes: Lane[] =
+    f.sort === "recommended" && people.filter((p) => p.taste.size > 0).length >= 2
+      ? people
+          .map((p, i) => ({
+            features: signatures[i],
+            reason: (x: string) => `🎯 ${p.name}님이 특히 많이 한 '${labelOf(x)}' 게임이에요`,
+          }))
+          .filter((l) => l.features.length > 0)
+      : [];
+  const matched = interleaveLanes(sorted, lanes);
 
   // 모두 가진 게임은 바로 같이 할 수 있으니 따로 보여준다
   const ownedShelf =
@@ -179,6 +262,9 @@ export function recommendGroup(
     items: matched.slice(offset, offset + PAGE_SIZE),
     ownedShelf: offset === 0 ? ownedShelf : [],
     tasteSummary: topFeatures(taste).map(labelOf),
+    signatures: people
+      .map((p, i) => ({ name: p.name, features: signatures[i].map(labelOf) }))
+      .filter((x) => x.features.length > 0),
     hint: matched.length === 0 ? relaxHint(games, f, none) : null,
   };
 }

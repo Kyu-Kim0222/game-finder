@@ -172,7 +172,7 @@ describe("여럿이 함께 (FR-11)", () => {
   it("가진 사람을 알려주고, 추천 이유에 누구 취향인지 쓴다", () => {
     const r = recommendGroup(games, DEFAULT_FILTER, [a, b]);
     const s = r.items.find((i) => i.game.appid === 24)!;
-    expect(s.reason).toContain("가님이 많이 한 '생존'");
+    expect(s.reason).toMatch(/가님이 (특히 )?많이 한 '생존'/);
     expect(r.items.find((i) => i.game.appid === 23)?.owners).toEqual(["가", "나"]);
   });
 

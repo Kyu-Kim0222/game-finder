@@ -16,6 +16,16 @@ export const MIN_KOREAN_REVIEWS = 30;
 /** 이보다 큰 최대 인원은 "서버 기준"으로 표시 (ADR-0004) */
 export const SERVER_SCALE_PLAYERS = 16;
 /** 역대 최저가가 현재가보다 이 비율 이상 싸면 "할인 기다려볼 만함" */
+// 취향 골고루 섞기 (FR-18, ADR-0012): 추천순에서 LANE_EVERY칸마다 한 칸을 취향 줄 게임으로, 줄마다 최대 LANE_PER개
+export const LANE_EVERY = 3;
+export const LANE_PER = 2;
+/** 혼자일 때 취향 줄이 되는 상위 종류 수 */
+export const SOLO_LANES = 3;
+/** 여럿일 때 사람마다 두드러진 종류: 최대 개수, 자기 비중 하한, 다른 사람 평균보다 높아야 하는 차이 */
+export const SIGNATURE_MAX = 2;
+export const SIGNATURE_MIN_SHARE = 0.12;
+export const SIGNATURE_MARGIN = 0.08;
+
 export const WAIT_FOR_SALE_RATIO = 0.7;
 
 /** 최종 점수 가중치 (Plan.md 6절) */
@@ -93,6 +103,53 @@ export const TAG_KO: Record<string, string> = {
   "Pirates": "해적",
   "Medieval": "중세",
   "Post-apocalyptic": "포스트 아포칼립스",
+  // 자주 나오는 태그 (2026-12-15 데이터 기준)
+  "Rogue-like": "로그라이크",
+  "Rogue-lite": "로그라이트",
+  "Open World": "오픈 월드",
+  "First-Person": "1인칭",
+  "Third Person": "3인칭",
+  "Story Rich": "스토리 중심",
+  "2D": "2D",
+  "3D": "3D",
+  "Character Customization": "캐릭터 꾸미기",
+  Realistic: "사실적",
+  "Base-Building": "기지 건설",
+  Anime: "애니메이션풍",
+  Management: "경영",
+  "Choices Matter": "선택이 중요한",
+  War: "전쟁",
+  Military: "밀리터리",
+  "Action-Adventure": "액션 어드벤처",
+  "Female Protagonist": "여성 주인공",
+  "Survival Horror": "생존 호러",
+  Historical: "역사",
+  Relaxing: "힐링",
+  Dark: "어두운",
+  "Turn-Based Strategy": "턴제 전략",
+  "Turn-Based": "턴제",
+  "Turn-Based Combat": "턴제 전투",
+  "Souls-like": "소울라이크",
+  "Dark Fantasy": "다크 판타지",
+  Driving: "운전",
+  "Multiple Endings": "멀티 엔딩",
+  "City Builder": "도시 건설",
+  Arcade: "아케이드",
+  "Visual Novel": "비주얼 노벨",
+  "Automobile Sim": "자동차 시뮬레이션",
+  Economy: "경제",
+  RTS: "실시간 전략",
+  "Resource Management": "자원 관리",
+  Competitive: "경쟁",
+  JRPG: "JRPG",
+  "Family Friendly": "가족용",
+  Crime: "범죄",
+  "Grand Strategy": "대전략",
+  Mystery: "미스터리",
+  "World War II": "2차 세계대전",
+  "Dating Sim": "연애 시뮬레이션",
+  PvE: "PvE",
+  "Replay Value": "반복 플레이",
 };
 
 export const labelOf = (feature: string) => TAG_KO[feature] ?? feature;
