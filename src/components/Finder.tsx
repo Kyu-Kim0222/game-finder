@@ -78,7 +78,7 @@ export function Finder({ genres, gameCount }: Props) {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <SteamLink profile={profile} tasteSummary={result?.tasteSummary ?? []} onLinked={onLinked} onUnlink={onUnlink} />
       <FilterForm filter={filter} genres={genres} linked={!!profile} busy={busy} onChange={setFilter} onSearch={() => search(filter, profile)} />
 
@@ -87,14 +87,14 @@ export function Finder({ genres, gameCount }: Props) {
           아직 게임 데이터를 모으는 중이에요. 잠시 후 다시 와 주세요.
         </p>
       )}
-      {error && <p className="text-rose-600">{error}</p>}
+      {error && <p className="rounded-xl bg-rose-500/10 p-3 text-sm text-rose-300 ring-1 ring-rose-400/30">{error}</p>}
 
       {result && (
-        <section aria-live="polite" className="flex flex-col gap-6">
+        <section aria-live="polite" className="mt-4 flex flex-col gap-10">
           {result.ownedShelf.length > 0 && (
-            <div className="flex flex-col gap-2">
-              <h2 className="text-lg font-bold">이미 가진 게임 중 같이 할 수 있는 게임</h2>
-              <div className="flex snap-x gap-3 overflow-x-auto pb-2">
+            <div className="flex flex-col gap-3">
+              <h2 className="font-display text-2xl text-white">📚 이미 가진 게임 중 같이 할 수 있는 게임</h2>
+              <div className="flex snap-x gap-4 overflow-x-auto pb-3">
                 {result.ownedShelf.map((it) => (
                   <div key={it.game.appid} className="w-60 shrink-0 snap-start">
                     <GameCard item={it} compactView />
@@ -104,15 +104,18 @@ export function Finder({ genres, gameCount }: Props) {
             </div>
           )}
 
-          <div className="flex flex-col gap-3">
-            <h2 className="text-lg font-bold">추천 게임 {result.total.toLocaleString("ko-KR")}개</h2>
+          <div className="flex flex-col gap-4">
+            <h2 className="font-display text-2xl text-white">
+              추천 게임 <span className="text-gradient">{result.total.toLocaleString("ko-KR")}</span>개
+            </h2>
             {result.total === 0 ? (
-              <div className="rounded-lg border border-dashed p-6 text-center text-zinc-600 dark:text-zinc-400">
-                <p>조건에 맞는 게임이 없어요.</p>
-                {result.hint && <p className="mt-1 text-sm">{result.hint}</p>}
+              <div className="rounded-2xl border border-dashed border-white/15 bg-white/5 p-10 text-center text-zinc-300">
+                <p className="text-4xl">🕹️</p>
+                <p className="mt-2 font-bold">조건에 맞는 게임이 없어요.</p>
+                {result.hint && <p className="mt-1 text-sm text-zinc-400">{result.hint}</p>}
               </div>
             ) : (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
                 {result.items.map((it) => (
                   <GameCard key={it.game.appid} item={it} />
                 ))}
@@ -122,7 +125,7 @@ export function Finder({ genres, gameCount }: Props) {
               <button
                 onClick={() => search(filter, profile, result.items.length)}
                 disabled={busy}
-                className="self-center rounded-lg border px-6 py-2 hover:bg-zinc-100 disabled:opacity-40 dark:hover:bg-zinc-800"
+                className="btn-ghost self-center px-8 py-2.5 font-semibold"
               >
                 {busy ? "불러오는 중…" : "더 보기"}
               </button>

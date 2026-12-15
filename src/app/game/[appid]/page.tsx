@@ -83,7 +83,7 @@ async function GameDetail({ params }: { params: PageProps<"/game/[appid]">["para
         </div>
       </section>
 
-      <section className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+      <section className="panel p-4">
         <h2 className="mb-2 text-lg font-bold">가격 요약</h2>
         <p className="flex flex-wrap items-baseline gap-2">
           <span className="text-sm text-zinc-500">Steam 현재가</span>
@@ -131,7 +131,7 @@ async function PriceComparison({ appid, itadId, isFree }: { appid: number; itadI
   return (
     <>
       {best && (
-        <section className="rounded-xl border-2 border-violet-500 p-4">
+        <section className="panel border-violet-400/60 p-4 shadow-violet-900/40">
           <h2 className="text-sm font-semibold text-violet-700 dark:text-violet-300">Steam에서 실행되는 최저가</h2>
           <p className="mt-1 flex flex-wrap items-baseline gap-2">
             <span className="text-2xl font-bold">{won(best.priceKrw)}</span>
@@ -149,7 +149,7 @@ async function PriceComparison({ appid, itadId, isFree }: { appid: number; itadI
               <li key={s}>{s}</li>
             ))}
           </ul>
-          <a href={best.url} target="_blank" rel="noopener nofollow" className="mt-3 inline-block rounded-lg bg-violet-600 px-4 py-2 font-semibold text-white hover:bg-violet-700">
+          <a href={best.url} target="_blank" rel="noopener nofollow" className="mt-3 inline-block btn-primary px-4 py-2">
             구매하러 가기 ↗
           </a>
         </section>
@@ -157,7 +157,7 @@ async function PriceComparison({ appid, itadId, isFree }: { appid: number; itadI
 
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-bold">판매처별 가격</h2>
-        <ul className="divide-y divide-zinc-200 rounded-xl border border-zinc-200 dark:divide-zinc-800 dark:border-zinc-800">
+        <ul className="divide-y divide-zinc-200 panel dark:divide-zinc-800">
           {prices.deals.map((d) => {
             const kind = shopKind(d.shop);
             return (

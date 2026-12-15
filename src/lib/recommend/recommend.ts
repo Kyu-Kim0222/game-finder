@@ -59,7 +59,7 @@ function sortItems(items: Recommendation[], sort: SearchFilter["sort"]) {
 export type Lane = { features: string[]; reason: (feature: string) => string };
 
 /**
- * 추천순 결과에 취향 줄 게임을 섞는다 (FR-18, ADR-0011).
+ * 추천순 결과에 취향 줄 게임을 섞는다 (FR-18, ADR-0012).
  * every칸마다 한 칸은 줄을 돌아가며 그 줄의 가장 높은 게임으로 채우고, 줄마다 최대 perLane개.
  * 나머지 칸은 원래 순서대로. 게임은 한 번만 나온다.
  */
@@ -230,7 +230,7 @@ export function recommendGroup(
     return true;
   };
   const sorted = sortItems(games.filter((g) => matchesFilter(g, f, none) && ownershipOk(g)).map(score), f.sort);
-  // 사람마다 두드러진 취향: 다른 사람이 안 해도 그 사람 몫으로 섞는다 (FR-18, ADR-0011)
+  // 사람마다 두드러진 취향: 다른 사람이 안 해도 그 사람 몫으로 섞는다 (FR-18, ADR-0012)
   const signatures = people.map((p, i) =>
     signatureFeatures(
       p.taste,

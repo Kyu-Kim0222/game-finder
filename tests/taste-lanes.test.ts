@@ -1,4 +1,4 @@
-// 사람마다 두드러진 취향 반영 (FR-18, ADR-0011)
+// 사람마다 두드러진 취향 반영 (FR-18, ADR-0012)
 import { describe, expect, it } from "vitest";
 import { interleaveLanes, recommend, recommendGroup, type Recommendation } from "@/lib/recommend/recommend";
 import { DEFAULT_FILTER } from "@/lib/recommend/query";

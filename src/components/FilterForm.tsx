@@ -29,7 +29,13 @@ type Props = {
 const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 const priceLabel = (n: number) => (n >= PRICE_CAP ? "상한 없음" : `${n.toLocaleString("ko-KR")}원`);
 const chip = (on: boolean) =>
-  `rounded-full border px-3 py-1 text-sm transition ${on ? "border-zinc-900 bg-zinc-900 text-white dark:border-zinc-100 dark:bg-zinc-100 dark:text-zinc-900" : "border-zinc-300 dark:border-zinc-700"}`;
+  `rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${
+    on
+      ? "border-transparent bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white shadow-md shadow-fuchsia-900/40"
+      : "border-white/10 bg-white/5 text-zinc-300 hover:border-violet-400/50 hover:text-white"
+  }`;
+const label = "text-xs font-bold uppercase tracking-wider text-zinc-400";
+const smallSelect = "field px-2 py-1 text-sm";
 
 export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch }: Props) {
   const set = (patch: Partial<SearchFilter>) => onChange({ ...f, ...patch });
@@ -43,13 +49,14 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
         e.preventDefault();
         if (valid) onSearch();
       }}
-      className="flex flex-col gap-5 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800"
+      className="panel flex flex-col gap-6 p-5 sm:p-6"
     >
-      <div className="grid gap-5 sm:grid-cols-2">
-        <label className={`flex flex-col gap-1 text-sm ${soloOnly ? "opacity-40" : ""}`}>
-          <span className="font-semibold">
-            인원수: {soloOnly ? "혼자" : f.players >= 16 ? "16명 이상" : `${f.players}명`}
-            {soloOnly && <span className="font-normal text-zinc-500"> (혼자 하기만 고르면 인원수는 보지 않아요)</span>}
+      <div className="grid gap-6 sm:grid-cols-2">
+        <label className={`flex flex-col gap-2 text-sm ${soloOnly ? "opacity-40" : ""}`}>
+          <span className={label}>인원수</span>
+          <span className="text-2xl font-black text-white">
+            {soloOnly ? "혼자" : f.players >= 16 ? "16명 이상" : `${f.players}명`}
+            {soloOnly && <span className="ml-2 text-xs font-normal text-zinc-400">혼자 하기만 고르면 인원수는 보지 않아요</span>}
           </span>
           <input
             type="range"
@@ -60,12 +67,12 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
             onChange={(e) => set({ players: Number(e.target.value) })}
           />
         </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-semibold">최소 평가</span>
+        <label className="flex flex-col gap-2 text-sm">
+          <span className={label}>최소 평가</span>
           <select
             value={f.minReviewScore}
             onChange={(e) => set({ minReviewScore: Number(e.target.value) })}
-            className="rounded-lg border border-zinc-300 bg-transparent px-2 py-1.5 dark:border-zinc-700"
+            className="field px-3 py-2.5"
           >
             {REVIEW_LEVELS.map((r) => (
               <option key={r.score} value={r.score}>
@@ -74,10 +81,13 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
             ))}
           </select>
         </label>
-        <fieldset className="flex flex-col gap-1 text-sm sm:col-span-2">
-          <legend className="font-semibold">
-            가격: {priceLabel(f.priceMin)} ~ {priceLabel(f.priceMax)} <span className="font-normal text-zinc-500">(현재 Steam 가격)</span>
+        <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
+          <legend className={`${label} mb-2`}>
+            가격 <span className="normal-case tracking-normal font-normal text-zinc-500">(현재 Steam 가격)</span>
           </legend>
+          <span className="text-lg font-bold text-white">
+            {priceLabel(f.priceMin)} ~ {priceLabel(f.priceMax)}
+          </span>
           <div className="flex items-center gap-3">
             <input
               aria-label="최소 가격"
@@ -86,9 +96,9 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
               step={1000}
               value={f.priceMin}
               onChange={(e) => set({ priceMin: Math.max(0, Number(e.target.value) || 0) })}
-              className="w-28 rounded-lg border border-zinc-300 bg-transparent px-2 py-1 dark:border-zinc-700"
+              className="field w-28 px-3 py-1.5"
             />
-            <span>~</span>
+            <span className="text-zinc-500">~</span>
             <input
               aria-label="최대 가격"
               type="range"
@@ -100,11 +110,11 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
               className="flex-1"
             />
           </div>
-          {!valid && f.priceMin > f.priceMax && <p className="text-rose-600">가격 범위를 확인해 주세요</p>}
+          {!valid && f.priceMin > f.priceMax && <p className="text-rose-400">가격 범위를 확인해 주세요</p>}
         </fieldset>
         <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
-          <legend className="font-semibold">
-            플레이 방식 <span className="font-normal text-zinc-500">(하나라도 맞으면 보여줘요)</span>
+          <legend className={`${label} mb-2`}>
+            플레이 방식 <span className="normal-case tracking-normal font-normal text-zinc-500">(하나라도 맞으면 보여줘요)</span>
           </legend>
           <div className="flex flex-wrap gap-2">
             {MODES.map((m) => (
@@ -113,12 +123,12 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
               </button>
             ))}
           </div>
-          {f.modes.length === 0 && <p className="text-rose-600">플레이 방식을 하나 이상 골라 주세요</p>}
+          {f.modes.length === 0 && <p className="text-rose-400">플레이 방식을 하나 이상 골라 주세요</p>}
         </fieldset>
         {genres.length > 0 && (
           <fieldset className="flex flex-col gap-2 text-sm sm:col-span-2">
-            <legend className="font-semibold">
-              장르 <span className="font-normal text-zinc-500">(안 고르면 전체)</span>
+            <legend className={`${label} mb-2`}>
+              장르 <span className="normal-case tracking-normal font-normal text-zinc-500">(안 고르면 전체)</span>
             </legend>
             <div className="flex flex-wrap gap-2">
               {genres.slice(0, 14).map((g) => (
@@ -131,7 +141,7 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
         )}
       </div>
 
-      <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-white/10 pt-5 text-sm text-zinc-300">
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={f.koreanOnly} onChange={(e) => set({ koreanOnly: e.target.checked })} /> 한국어 지원만
         </label>
@@ -148,7 +158,7 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
             <select
               value={f.owned}
               onChange={(e) => set({ owned: e.target.value as SearchFilter["owned"] })}
-              className="rounded border border-zinc-300 bg-transparent px-1 py-0.5 dark:border-zinc-700"
+              className={smallSelect}
             >
               <option value="notOwned">안 가진 게임만</option>
               <option value="owned">가진 게임만</option>
@@ -161,7 +171,7 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
           <select
             value={f.sort}
             onChange={(e) => set({ sort: e.target.value as SortOrder })}
-            className="rounded border border-zinc-300 bg-transparent px-1 py-0.5 dark:border-zinc-700"
+            className={smallSelect}
           >
             {SORTS.map((s) => (
               <option key={s.value} value={s.value}>
@@ -173,13 +183,10 @@ export function FilterForm({ filter: f, genres, linked, busy, onChange, onSearch
       </div>
 
       <div className="flex gap-2">
-        <button
-          disabled={!valid || busy}
-          className="flex-1 rounded-lg bg-violet-600 py-3 text-base font-bold text-white hover:bg-violet-700 disabled:opacity-40"
-        >
+        <button disabled={!valid || busy} className="btn-primary flex-1 py-3.5 text-lg">
           {busy ? "찾는 중…" : "🎮 게임 찾기"}
         </button>
-        <button type="button" onClick={() => onChange(DEFAULT_FILTER)} className="rounded-lg border px-4 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800">
+        <button type="button" onClick={() => onChange(DEFAULT_FILTER)} className="btn-ghost px-5 text-sm">
           초기화
         </button>
       </div>

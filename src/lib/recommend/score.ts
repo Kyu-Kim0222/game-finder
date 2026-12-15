@@ -94,7 +94,7 @@ export function topFeatures(taste: TasteVector, n = 3): string[] {
 }
 
 /**
- * 한 사람만 특히 많이 한 종류 (FR-18, ADR-0011).
+ * 한 사람만 특히 많이 한 종류 (FR-18, ADR-0012).
  * 자기 취향에서 비중이 minShare 이상이고, 다른 사람들 평균보다 margin 이상 높으며 그 평균의 2배 이상인 종류를 n개까지.
  * (다 같이 많이 한 종류는 이미 공통 취향에 들어가므로 빼고, 다른 사람들은 덜 한 종류만 고른다)
  */

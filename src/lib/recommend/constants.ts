@@ -16,7 +16,7 @@ export const MIN_KOREAN_REVIEWS = 30;
 /** 이보다 큰 최대 인원은 "서버 기준"으로 표시 (ADR-0004) */
 export const SERVER_SCALE_PLAYERS = 16;
 /** 역대 최저가가 현재가보다 이 비율 이상 싸면 "할인 기다려볼 만함" */
-// 취향 골고루 섞기 (FR-18, ADR-0011): 추천순에서 LANE_EVERY칸마다 한 칸을 취향 줄 게임으로, 줄마다 최대 LANE_PER개
+// 취향 골고루 섞기 (FR-18, ADR-0012): 추천순에서 LANE_EVERY칸마다 한 칸을 취향 줄 게임으로, 줄마다 최대 LANE_PER개
 export const LANE_EVERY = 3;
 export const LANE_PER = 2;
 /** 혼자일 때 취향 줄이 되는 상위 종류 수 */

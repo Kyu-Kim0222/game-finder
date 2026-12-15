@@ -1,8 +1,33 @@
 @import "tailwindcss";
 
+/*
+ * 디자인 테마 (ADR-0011): 항상 어두운 "게임 런처" 느낌.
+ * - html에 .dark 클래스를 붙여 기존 dark: 스타일을 모든 화면에 쓴다.
+ * - zinc 색을 보랏빛이 도는 남색 계열로 바꿔, 방·미니게임 화면까지 한 번에 같은 톤이 되게 한다.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --color-zinc-50: #f5f5ff;
+  --color-zinc-100: #e8e8f7;
+  --color-zinc-200: #cfd0ea;
+  --color-zinc-300: #a9abd0;
+  --color-zinc-400: #8b8db8;
+  --color-zinc-500: #6c6f9c;
+  --color-zinc-600: #4a4d78;
+  --color-zinc-700: #34365c;
+  --color-zinc-800: #23253f;
+  --color-zinc-900: #171930;
+  --color-zinc-950: #0c0d1d;
+
+  --font-sans: var(--font-noto), system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --font-display: var(--font-display-ko), var(--font-noto), sans-serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #0a0b18;
+  --foreground: #ecedfb;
+  color-scheme: dark;
 }
 
 @theme inline {
@@ -10,15 +35,46 @@
   --color-foreground: var(--foreground);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+body {
+  color: var(--foreground);
+  background-color: var(--background);
+  background-image:
+    radial-gradient(60rem 30rem at 10% -10%, rgb(124 58 237 / 0.28), transparent 60%),
+    radial-gradient(50rem 28rem at 100% 0%, rgb(14 165 233 / 0.16), transparent 60%),
+    radial-gradient(40rem 30rem at 50% 110%, rgb(217 70 239 / 0.12), transparent 60%);
+  background-attachment: fixed;
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+/* 입력 요소 기본 톤 */
+input[type="range"],
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: #8b5cf6;
+}
+select option {
+  background: #171930;
+  color: #ecedfb;
+}
+::selection {
+  background: rgb(139 92 246 / 0.45);
+}
+
+@layer components {
+  /* 유리 느낌의 카드 */
+  .panel {
+    @apply rounded-2xl border border-white/10 bg-zinc-900/60 shadow-xl shadow-black/30 backdrop-blur-md;
+  }
+  /* 주 버튼: 보라→분홍 그라데이션 */
+  .btn-primary {
+    @apply rounded-xl bg-gradient-to-r from-violet-600 via-fuchsia-600 to-pink-500 font-bold text-white shadow-lg shadow-fuchsia-900/40 transition hover:brightness-110 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:brightness-100;
+  }
+  .btn-ghost {
+    @apply rounded-xl border border-white/15 bg-white/5 text-zinc-100 transition hover:border-white/30 hover:bg-white/10 disabled:opacity-40;
+  }
+  .field {
+    @apply rounded-xl border border-white/10 bg-zinc-950/60 text-zinc-100 outline-none transition placeholder:text-zinc-500 focus:border-violet-500 focus:ring-2 focus:ring-violet-500/30;
+  }
+  .text-gradient {
+    @apply bg-gradient-to-r from-violet-300 via-fuchsia-300 to-sky-300 bg-clip-text text-transparent;
+  }
 }

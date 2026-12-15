@@ -7,20 +7,22 @@ import { dateTimeKo } from "@/lib/format";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-6 px-4 py-8 sm:px-6">
-      <header className="flex flex-col gap-1">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-3xl font-bold">게임 찾아줘</h1>
-          <Link href="/room" className="rounded-lg border-2 border-violet-600 px-4 py-2 text-sm font-bold text-violet-700 hover:bg-violet-50 dark:text-violet-300 dark:hover:bg-violet-950">
-            👥 친구들과 같이 고르기
-          </Link>
-        </div>
-        <p className="text-zinc-600 dark:text-zinc-400">친구들과 함께 할 게임도, 혼자 할 게임도 인원수·가격·평가로 찾고, 최저가까지 알려드려요.</p>
-        <p className="text-xs text-zinc-500">
+    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-8 px-4 py-8 sm:px-6 sm:py-12">
+      <section className="flex flex-col items-start gap-4">
+        <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-1 text-xs font-medium text-violet-200">
           게임 {games.length.toLocaleString("ko-KR")}개 · 가격 기준 {dateTimeKo(dataUpdatedAt)}
+        </span>
+        <h1 className="font-display text-4xl leading-tight text-white sm:text-6xl">
+          오늘 밤엔 <span className="text-gradient">뭐 하지?</span>
+        </h1>
+        <p className="max-w-2xl text-base text-zinc-300 sm:text-lg">
+          친구들과 함께 할 게임도, 혼자 할 게임도 인원수·가격·평가로 찾고 최저가까지 알려드려요.
         </p>
-      </header>
-      <Suspense fallback={<p className="text-zinc-500">불러오는 중…</p>}>
+        <Link href="/room" className="btn-ghost inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold">
+          👥 친구들과 방 만들어 같이 고르기 <span aria-hidden>→</span>
+        </Link>
+      </section>
+      <Suspense fallback={<p className="text-zinc-400">불러오는 중…</p>}>
         <Finder genres={allGenres} gameCount={games.length} />
       </Suspense>
     </main>
