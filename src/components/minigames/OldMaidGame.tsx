@@ -32,7 +32,7 @@ export function OldMaidGame({ om, balls, myId, onDraw }: Props) {
               {place >= 0 ? (
                 <p className="text-emerald-600">🏁 {place + 1}등으로 다 털었어요</p>
               ) : om.loser === p.id ? (
-                <p className="text-rose-600">🃏 조커를 들고 남았어요</p>
+                <p className="text-rose-400">🃏 조커를 들고 남았어요</p>
               ) : (
                 <div className="flex flex-wrap gap-0.5" aria-label={`카드 ${p.hand.length}장`}>
                   {p.hand.map((c) => (

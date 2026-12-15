@@ -132,6 +132,7 @@ tests/
 - Steam(FR-11, ADR-0009): 참여자 → 방장 `steam{nickname, owned}`. 보유 목록은 방장 브라우저(useRoom 안, sessionStorage)에만, 상태에는 요약(`members[].steam = {nickname, games}`)만. 방장이 찾을 때 `/api/recommend`에 `group[{name, owned}]`, `groupOwnership`을 보내면 `recommendGroup`이 각자 취향 벡터를 같은 무게로 평균 내서 점수를 매기고, 후보마다 `owners`·`reason`을 붙인다.
 - 미니게임(`src/lib/minigames/`, FR-17, ADR-0010): `wheel.ts`(당첨 칸을 시드로 정하고 회전량은 거꾸로 계산), `ladder.ts`(시드로 다리 생성, 경로 추적), `oldMaid.ts`(카드 나누기·짝 버리기·뽑기 규칙, 순수 함수). 상태 `spin.kind`, `oldMaid`, 메시지 참여자 → 방장 `om{index}`.
 - 추첨(`src/lib/roulette/`): 시드 난수(mulberry32) + 고정 시간 간격 물리, 원(구슬·핀)과 선분(벽·경사로) 충돌만. 삼각함수를 쓰지 않아 브라우저마다 결과가 같다. 결승선에 먼저 닿은 순서 = 순위.
+- 화면 디자인(ADR-0011): 항상 어두운 테마. 공통 클래스 `panel`, `btn-primary`, `btn-ghost`, `field`는 `src/app/globals.css`, 상단 막대는 `src/components/SiteHeader.tsx`.
 
 ## 변경 이력
 - 2026-12-10: 뼈대 작성
@@ -141,3 +142,4 @@ tests/
 - 2026-12-10: 같이 고르기 방(11절) 추가 (ADR-0007, ADR-0008)
 - 2026-12-10: 방에서 각자 Steam 연결 + 취향 합치기 (FR-11, ADR-0009)
 - 2026-12-10: 미니게임(룰렛·사다리·도둑잡기) 추가 (FR-17, ADR-0010)
+- 2026-12-15: 화면 디자인 다크 테마로 통일 (ADR-0011)

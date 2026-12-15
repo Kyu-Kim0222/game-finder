@@ -45,10 +45,10 @@ export function UpDownGame({ ud, myId, onGuess }: Props) {
             max={ud.high}
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            className="w-24 rounded-lg border border-zinc-300 bg-transparent px-2 py-1.5 text-lg dark:border-zinc-700"
+            className="w-24 field px-2 py-1.5 text-lg"
             aria-label="숫자"
           />
-          <button disabled={!valid} className="rounded-lg bg-violet-600 px-4 py-2 font-bold text-white disabled:opacity-40">
+          <button disabled={!valid} className="btn-primary px-4 py-2 font-bold text-white disabled:opacity-40">
             부르기
           </button>
           <button type="button" onClick={() => onGuess(middleOf(ud))} className="rounded-lg border px-3 py-2 text-sm">

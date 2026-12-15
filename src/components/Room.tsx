@@ -47,7 +47,7 @@ function NameForm({ host, onDone }: { host: boolean; onDone: (n: string) => void
   const [value, setValue] = useState(() => localStorage.getItem(NAME_KEY) ?? "");
   return (
     <form
-      className="mx-auto flex w-full max-w-sm flex-col gap-3 rounded-xl border border-zinc-200 p-5 dark:border-zinc-800"
+      className="mx-auto flex w-full max-w-sm flex-col gap-3 panel p-5"
       onSubmit={(e) => {
         e.preventDefault();
         const n = value.trim().slice(0, 12);
@@ -64,11 +64,11 @@ function NameForm({ host, onDone }: { host: boolean; onDone: (n: string) => void
           maxLength={12}
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          className="rounded-lg border border-zinc-300 bg-transparent px-3 py-2 dark:border-zinc-700"
+          className="field px-3 py-2"
           placeholder="예: 토끼"
         />
       </label>
-      <button disabled={!value.trim()} className="rounded-lg bg-violet-600 py-2.5 font-bold text-white hover:bg-violet-700 disabled:opacity-40">
+      <button disabled={!value.trim()} className="btn-primary py-2.5 font-bold text-white disabled:opacity-40">
         {host ? "시작하기" : "들어가기"}
       </button>
     </form>
@@ -203,7 +203,7 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+      <section className="flex flex-col gap-3 panel p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-2xl font-bold">같이 고르기 방</h1>
@@ -212,7 +212,7 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
               {host && " · 내가 방장이에요. 이 창을 닫으면 방이 끝나요"}
             </p>
           </div>
-          <button onClick={copy} className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700">
+          <button onClick={copy} className="btn-primary px-4 py-2 text-sm font-bold text-white">
             {copied ? "복사했어요!" : "🔗 초대 링크 복사"}
           </button>
         </div>
@@ -233,7 +233,7 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
             onOwnership={setOwnership}
           />
           <FilterForm filter={filter} genres={genres} linked={basis === "host"} busy={busy} onChange={setFilter} onSearch={search} />
-          {error && <p className="text-rose-600">{error}</p>}
+          {error && <p className="text-rose-400">{error}</p>}
         </section>
       )}
 
@@ -272,7 +272,7 @@ function Notice({ title, body }: { title: string; body: string }) {
     <div className="mx-auto flex max-w-md flex-col gap-3 rounded-xl border p-6 text-center">
       <h1 className="text-xl font-bold">{title}</h1>
       <p className="text-zinc-600 dark:text-zinc-400">{body}</p>
-      <Link href="/room" className="rounded-lg bg-violet-600 py-2 font-bold text-white">
+      <Link href="/room" className="btn-primary py-2 font-bold text-white">
         새 방 만들기
       </Link>
     </div>
@@ -435,7 +435,7 @@ function SpinButton({ state, kind, onKind, onStart }: { state: RoomState; kind: 
           if (waiting.length > 0 && !window.confirm(`${waiting.join(", ")}님이 아직 안 골랐어요. 그래도 시작할까요?`)) return;
           onStart();
         }}
-        className="w-full max-w-sm rounded-lg bg-violet-600 py-3 text-base font-bold text-white hover:bg-violet-700 disabled:opacity-40"
+        className="w-full max-w-sm btn-primary py-3 text-base"
       >
         {isDuel(kind)
           ? `${state.phase === "done" ? "다시 " : ""}${label.label} 시작 (${players}명)`
@@ -451,7 +451,7 @@ function Result({ state, order, host, apply }: { state: RoomState; order: number
   if (!win) return null;
   const game = state.candidates.find((g) => g.appid === win.appid);
   return (
-    <div className="flex flex-col gap-3 rounded-xl border-2 border-violet-500 p-4">
+    <div className="flex flex-col gap-3 panel border-violet-400/60 p-4 shadow-violet-900/40">
       <p className="text-sm font-bold text-violet-700 dark:text-violet-300">
         {isDuel(state.spin?.kind) ? `🏆 ${win.by}님이 이겼어요! 오늘 같이 할 게임` : "🎉 오늘 같이 할 게임"}
       </p>
@@ -466,7 +466,7 @@ function Result({ state, order, host, apply }: { state: RoomState; order: number
               {game.playersText} · {won(game.priceKrw)}
             </p>
           )}
-          <Link href={`/game/${win.appid}`} target="_blank" className="mt-1 self-start rounded-lg bg-violet-600 px-4 py-2 text-sm font-bold text-white hover:bg-violet-700">
+          <Link href={`/game/${win.appid}`} target="_blank" className="mt-1 self-start btn-primary px-4 py-2 text-sm font-bold text-white">
             최저가 보러 가기 ↗
           </Link>
         </div>
@@ -502,7 +502,7 @@ function BasisPicker(props: {
   const { basis, hostLinked, linkedCount, ownership, onBasis, onOwnership } = props;
   const disabled: Record<TasteBasis, boolean> = { none: false, host: !hostLinked, all: linkedCount === 0 };
   return (
-    <fieldset className="flex flex-col gap-2 rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800">
+    <fieldset className="flex flex-col gap-2 panel p-3 text-sm">
       <legend className="px-1 font-semibold">취향 기준 (Steam)</legend>
       <div className="flex flex-wrap gap-2">
         {(["none", "host", "all"] as TasteBasis[]).map((b) => (
