@@ -54,6 +54,8 @@ export type RoomState = {
   query: string;
   /** 후보를 찾은 취향 기준 */
   basis?: TasteBasis;
+  /** 모두의 Steam 합치기일 때 사람마다 두드러진 취향 (FR-18) */
+  signatures?: { name: string; features: string[] }[];
   candidates: RoomGame[];
   /** 참여자 ID → 고른 appid 목록 (여럿이면 1개, 혼자면 여러 개) */
   picks: Record<string, number[]>;
@@ -70,7 +72,7 @@ export type RoomState = {
 export type RoomAction =
   | { type: "join"; id: string; name: string; host?: boolean }
   | { type: "leave"; id: string }
-  | { type: "setCandidates"; query: string; candidates: RoomGame[]; basis?: TasteBasis }
+  | { type: "setCandidates"; query: string; candidates: RoomGame[]; basis?: TasteBasis; signatures?: { name: string; features: string[] }[] }
   | { type: "linkSteam"; id: string; steam: SteamSummary | null }
   | { type: "pick"; id: string; appid: number }
   | { type: "startSpin"; seed: number; kind?: DrawKind }
@@ -166,6 +168,7 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
         ...s,
         query: a.query,
         basis: a.basis ?? "none",
+        signatures: (a.signatures ?? []).slice(0, 8).map((x) => ({ name: String(x.name).slice(0, 12), features: x.features.slice(0, 2).map((f) => String(f).slice(0, 30)) })),
         candidates: a.candidates.slice(0, MAX_CANDIDATES),
         picks: {},
         spin: null,
