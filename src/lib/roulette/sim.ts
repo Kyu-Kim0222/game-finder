@@ -360,3 +360,14 @@ export function simulate(ballCount: number, seed: number): { order: number[]; st
   while (!isDone(w)) stepWorld(w);
   return { order: ranking(w), steps: w.step };
 }
+
+/** 당첨 순서: "first"는 먼저 도착한 순, "last"는 늦게 도착한 순 (맨 앞이 당첨) */
+export function winOrder(order: number[], rule: "first" | "last" = "first"): number[] {
+  return rule === "last" ? order.slice().reverse() : order;
+}
+
+/** 당첨이 정해졌는지: "first"는 한 개가 도착하면, "last"는 한 개만 남으면 */
+export function winnerDecided(w: World, rule: "first" | "last" = "first"): boolean {
+  const arrived = w.balls.filter((b) => b.finishedAt !== null).length;
+  return rule === "last" ? arrived >= w.balls.length - 1 : arrived >= 1;
+}

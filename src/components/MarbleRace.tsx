@@ -1,13 +1,15 @@
 "use client";
 // 구슬 추첨 화면 (FR-16, ADR-0008, ADR-0014). 계산은 src/lib/roulette, 여기서는 그리기만 한다.
 import { useEffect, useRef, useState } from "react";
-import type { SpinBall } from "@/lib/room/state";
-import { DT, MAX_STEPS, ROTOR_THICK, createWorld, isDone, ranking, stepWorld, type World } from "@/lib/roulette/sim";
+import type { SpinBall, WinRule } from "@/lib/room/state";
+import { DT, MAX_STEPS, ROTOR_THICK, createWorld, isDone, ranking, stepWorld, winOrder, winnerDecided, type World } from "@/lib/roulette/sim";
 
 type Props = {
   balls: SpinBall[];
   seed: number;
-  /** 끝나면 순위(구슬 번호)를 알려준다 */
+  /** 당첨 규칙: 먼저 들어온 구슬(기본) / 마지막에 들어온 구슬 */
+  winRule?: WinRule;
+  /** 끝나면 당첨 순서(구슬 번호, 맨 앞이 당첨)를 알려준다 */
   onFinish?: (order: number[]) => void;
 };
 
@@ -21,7 +23,17 @@ const MINI_H = 230;
 
 type Standing = { index: number; finishedRank: number | null };
 
-export function MarbleRace({ balls, seed, onFinish }: Props) {
+/** 같은 게임(배수로 늘어난 구슬)은 같은 색을 쓴다 */
+function colorKeys(balls: SpinBall[]): number[] {
+  const keys = new Map<string, number>();
+  return balls.map((b) => {
+    const k = `${b.appid}:${b.by}`;
+    if (!keys.has(k)) keys.set(k, keys.size);
+    return keys.get(k)!;
+  });
+}
+
+export function MarbleRace({ balls, seed, winRule = "first", onFinish }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [standings, setStandings] = useState<Standing[]>([]);
   const [winner, setWinner] = useState<number | null>(null);
@@ -55,7 +67,8 @@ export function MarbleRace({ balls, seed, onFinish }: Props) {
     let announced = false;
     const t0 = performance.now();
 
-    const color = (i: number) => COLORS[i % COLORS.length];
+    const keys = colorKeys(balls);
+    const color = (i: number) => COLORS[keys[i] % COLORS.length];
     const label = (i: number) => (balls[i].name.length > 9 ? `${balls[i].name.slice(0, 8)}…` : balls[i].name);
 
     const drawBall = (i: number) => {
@@ -234,14 +247,14 @@ export function MarbleRace({ balls, seed, onFinish }: Props) {
     const advance = () => {
       const target = Math.min(MAX_STEPS, Math.max(0, Math.floor(((performance.now() - t0) / 1000 - COUNTDOWN) / DT)));
       while (world.step < target && !isDone(world)) stepWorld(world);
-      if (!announced && world.balls.some((b) => b.finishedAt !== null)) {
+      if (!announced && world.step > 0 && winnerDecided(world, winRule)) {
         announced = true;
-        setWinner(ranking(world)[0]);
+        setWinner(winOrder(ranking(world), winRule)[0]);
       }
       if (isDone(world) && !finished) {
         finished = true;
         setDone(true);
-        finishRef.current?.(ranking(world));
+        finishRef.current?.(winOrder(ranking(world), winRule));
       }
     };
     const publish = () => {
@@ -265,8 +278,9 @@ export function MarbleRace({ balls, seed, onFinish }: Props) {
       cancelAnimationFrame(raf);
       clearInterval(timer);
     };
-  }, [balls, seed]);
+  }, [balls, seed, winRule]);
 
+  const keys = colorKeys(balls);
   const win = winner !== null ? balls[winner] : null;
   return (
     <div className="flex flex-col gap-4 md:flex-row md:items-start">
@@ -282,7 +296,7 @@ export function MarbleRace({ balls, seed, onFinish }: Props) {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {win.headerImage && <img src={win.headerImage} alt="" className="h-11 w-24 shrink-0 rounded-md object-cover" />}
             <div className="min-w-0">
-              <p className="text-xs font-semibold text-mint">1등 도착 · 당첨!</p>
+              <p className="text-xs font-semibold text-mint">{winRule === "last" ? "마지막 구슬 · 당첨!" : "1등 도착 · 당첨!"}</p>
               <p className="truncate text-base font-bold text-white">{win.name}</p>
               <p className="text-xs text-zinc-400">{win.by}님이 고른 게임{!done && " · 나머지 구슬 도착 중…"}</p>
             </div>
@@ -291,13 +305,13 @@ export function MarbleRace({ balls, seed, onFinish }: Props) {
       </div>
 
       <ol className="flex w-full flex-col gap-1 rounded-xl border border-zinc-800 bg-zinc-900 p-3 md:w-56" aria-label="실시간 순위">
-        <li className="px-1 pb-1 text-xs font-semibold text-zinc-400">실시간 순위</li>
+        <li className="px-1 pb-1 text-xs font-semibold text-zinc-400">실시간 순위 · {winRule === "last" ? "마지막 구슬이 당첨" : "1등이 당첨"}</li>
         {standings.map((s, pos) => {
           const b = balls[s.index];
           return (
-            <li key={s.index} className={`flex items-center gap-2 rounded-md px-1.5 py-1 text-sm ${s.finishedRank === 1 ? "bg-mint/10" : ""}`}>
+            <li key={s.index} className={`flex items-center gap-2 rounded-md px-1.5 py-1 text-sm ${s.index === winner ? "bg-mint/10" : ""}`}>
               <span className="w-5 text-right font-mono text-xs text-zinc-500">{pos + 1}</span>
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COLORS[s.index % COLORS.length] }} />
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: COLORS[keys[s.index] % COLORS.length] }} />
               <span className="min-w-0 flex-1 truncate text-zinc-100">{b.name}</span>
               {s.finishedRank !== null && <span className="font-mono text-[11px] text-mint">도착</span>}
             </li>

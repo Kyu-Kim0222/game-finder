@@ -1,7 +1,7 @@
 "use client";
 // 같이 고르기 방 화면 (기능 명세 05): 참여자 목록 → (방장) 후보 찾기 → 각자 고르기 → 구슬 추첨
 // sessionStorage·localStorage를 쓰므로 브라우저에서만 그린다 (RoomLoader가 ssr: false로 불러온다)
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { GroupOwnership, RecommendResult } from "@/lib/recommend/recommend";
 import type { SearchFilter, UserProfile } from "@/lib/types";
@@ -9,7 +9,9 @@ import { DEFAULT_FILTER, filterFromParams, filterToParams } from "@/lib/recommen
 import { playersText, won } from "@/lib/format";
 import {
   DRAW_KINDS,
+  MARBLE_MULTIPLIERS,
   MAX_SOLO_PICKS,
+  clampMultiplier,
   isSolo,
   oldMaidEntries,
   duelOrder,
@@ -18,8 +20,12 @@ import {
   type DrawKind,
   type RoomGame,
   type RoomState,
+  type SpinBall,
   type TasteBasis,
+  type WinRule,
 } from "@/lib/room/state";
+
+type MarbleOptions = { multiplier: number; winRule: WinRule };
 import { isOver, targetOf } from "@/lib/minigames/oldMaid";
 import { isHostTab, savedHostQuery, useRoom, type RoomSteam, type RoomStatus } from "@/lib/room/useRoom";
 import { loadProfile, saveProfile } from "@/lib/profileStore";
@@ -95,6 +101,9 @@ const randomSeed = () => crypto.getRandomValues(new Uint32Array(1))[0];
 function RoomView({ code, genres, host, name }: { code: string; genres: string[]; host: boolean; name: string }) {
   const { state, status, myId, apply, pick, omDraw, react, udGuess, linkSteam, steamLists, reconnect } = useRoom(code, host, name);
   const [kind, setKind] = useState<DrawKind>("marble");
+  // 구슬 추첨 옵션 (ADR-0014): 배수와 당첨 규칙
+  const [marble, setMarble] = useState<MarbleOptions>({ multiplier: 1, winRule: "first" });
+  const spinRef = useRef<HTMLElement>(null);
   const [basisChoice, setBasisChoice] = useState<TasteBasis | null>(null);
   const [ownership, setOwnership] = useState<GroupOwnership>("any");
   // 방장이 새로고침하면 저장된 조건을 다시 보여준다
@@ -111,6 +120,14 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
   const spinKind = state?.spin?.kind ?? "marble";
   const order = state && isDuel(spinKind) ? duelOrder(state) : finished?.round === round ? finished.order : null;
   const noWinner = state?.phase === "done" && spinKind === "reaction" && !order;
+
+  // 추첨이 시작되면 (방장·친구 모두) 추첨 화면으로 바로 내려간다
+  const spinning = state?.phase === "spinning";
+  useEffect(() => {
+    if (!spinning || round === 0) return;
+    const t = setTimeout(() => spinRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    return () => clearTimeout(t);
+  }, [spinning, round]);
 
   // 반응속도: 나간 사람은 시간 초과로, 업다운: 나간 사람 차례는 가운데 숫자로 방장이 대신한다
   const offline = (id: string) => state?.members.find((m) => m.id === id)?.online === false;
@@ -240,16 +257,16 @@ function RoomView({ code, genres, host, name }: { code: string; genres: string[]
       {state && <Candidates state={state} myId={myId} host={host} onPick={pick} />}
 
       {host && state && (state.phase === "picking" || state.phase === "done") && state.candidates.length > 0 && (
-        <SpinButton state={state} kind={kind} onKind={setKind} onStart={() => apply({ type: "startSpin", seed: randomSeed(), kind })} />
+        <SpinButton state={state} kind={kind} onKind={setKind} marble={marble} onMarble={setMarble} onStart={() => apply({ type: "startSpin", seed: randomSeed(), kind, ...marble })} />
       )}
 
       {state?.spin && (state.phase === "spinning" || state.phase === "done") && (
-        <section className="flex flex-col gap-3">
+        <section ref={spinRef} className="flex scroll-mt-20 flex-col gap-3">
           <h2 className="text-lg font-bold">
             3. {DRAW_KINDS.find((d) => d.kind === spinKind)?.label}{" "}
             {state.spin.round > 1 && <span className="text-sm font-normal text-zinc-500">({state.spin.round}번째)</span>}
           </h2>
-          {spinKind === "marble" && <MarbleRace key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />}
+          {spinKind === "marble" && <MarbleRace key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} winRule={state.spin.winRule} onFinish={onFinish} />}
           {spinKind === "wheel" && <WheelSpin key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />}
           {spinKind === "ladder" && <LadderGame key={state.spin.round} balls={state.spin.balls} seed={state.spin.seed} onFinish={onFinish} />}
           {spinKind === "oldMaid" && state.oldMaid && <OldMaidGame om={state.oldMaid} balls={state.spin.balls} myId={myId} onDraw={omDraw} />}
@@ -408,8 +425,21 @@ function Candidates({ state, myId, host, onPick }: { state: RoomState; myId: str
   );
 }
 
-function SpinButton({ state, kind, onKind, onStart }: { state: RoomState; kind: DrawKind; onKind: (k: DrawKind) => void; onStart: () => void }) {
-  const balls = Object.values(state.picks).reduce((n, p) => n + p.length, 0);
+type SpinButtonProps = {
+  state: RoomState;
+  kind: DrawKind;
+  onKind: (k: DrawKind) => void;
+  marble: MarbleOptions;
+  onMarble: (m: MarbleOptions) => void;
+  onStart: () => void;
+};
+
+function SpinButton({ state, kind, onKind, marble, onMarble, onStart }: SpinButtonProps) {
+  const picked = Object.values(state.picks).reduce((n, p) => n + p.length, 0);
+  const multiplier = clampMultiplier(marble.multiplier, picked);
+  const balls = kind === "marble" ? picked * multiplier : picked;
+  const seg = (on: boolean) =>
+    `rounded-md px-2.5 py-1 text-xs font-medium transition ${on ? "bg-zinc-700 text-white" : "text-zinc-300 hover:text-white"}`;
   const waiting = state.members.filter((m) => m.online && !(state.picks[m.id] ?? []).length).map((m) => m.name);
   const players = oldMaidEntries(state).length;
   const disabled = isDuel(kind) ? players < 2 : balls === 0;
@@ -430,8 +460,43 @@ function SpinButton({ state, kind, onKind, onStart }: { state: RoomState; kind: 
           </button>
         ))}
       </div>
+      {kind === "marble" && (
+        <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-xs text-zinc-400">
+          <div className="flex items-center gap-2">
+            구슬 배수
+            <div className="flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5" role="radiogroup" aria-label="구슬 배수">
+              {MARBLE_MULTIPLIERS.map((m) => {
+                const off = picked > 0 && clampMultiplier(m, picked) < m;
+                return (
+                  <button
+                    key={m}
+                    role="radio"
+                    aria-checked={multiplier === m}
+                    disabled={off}
+                    onClick={() => onMarble({ ...marble, multiplier: m })}
+                    className={`${seg(multiplier === m)} disabled:opacity-30`}
+                  >
+                    ×{m}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            당첨
+            <div className="flex rounded-lg border border-zinc-800 bg-zinc-950 p-0.5" role="radiogroup" aria-label="당첨 규칙">
+              <button role="radio" aria-checked={marble.winRule === "first"} onClick={() => onMarble({ ...marble, winRule: "first" })} className={seg(marble.winRule === "first")}>
+                먼저 들어온 구슬
+              </button>
+              <button role="radio" aria-checked={marble.winRule === "last"} onClick={() => onMarble({ ...marble, winRule: "last" })} className={seg(marble.winRule === "last")}>
+                마지막 구슬
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <p className="text-xs text-zinc-500">
-        {label.help}
+        {kind === "marble" ? (marble.winRule === "last" ? "구슬이 굴러 마지막에 들어온 게임" : label.help) : label.help}
         {isDuel(kind) && players < 2 && " — 게임을 고른 사람이 2명 이상이어야 해요"}
       </p>
       {waiting.length > 0 && <p className="text-sm text-zinc-500">아직 안 고른 사람: {waiting.join(", ")}</p>}
@@ -449,6 +514,17 @@ function SpinButton({ state, kind, onKind, onStart }: { state: RoomState; kind: 
       </button>
     </div>
   );
+}
+
+/** 배수로 같은 게임 구슬이 여러 개면 순위표에는 가장 좋은 자리 하나만 남긴다 */
+function uniqueBalls(order: number[], balls: SpinBall[]): number[] {
+  const seen = new Set<string>();
+  return order.filter((i) => {
+    const key = `${balls[i]?.appid}:${balls[i]?.by}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 function Result({ state, order, host, apply }: { state: RoomState; order: number[]; host: boolean; apply: ReturnType<typeof useRoom>["apply"] }) {
@@ -478,7 +554,7 @@ function Result({ state, order, host, apply }: { state: RoomState; order: number
         </div>
       </div>
       <ol className="list-decimal pl-5 text-sm text-zinc-600 dark:text-zinc-400">
-        {order.map((i) => (
+        {uniqueBalls(order, balls).map((i) => (
           <li key={i}>
             {balls[i].name} <span className="text-zinc-400">({balls[i].by})</span>
           </li>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAX_STEPS, buildCourse, createWorld, isDone, mulberry32, simulate, stepWorld } from "@/lib/roulette/sim";
+import { MAX_STEPS, buildCourse, createWorld, isDone, mulberry32, simulate, stepWorld, winOrder, winnerDecided } from "@/lib/roulette/sim";
 
 describe("구슬 추첨 (FR-16, ADR-0008, ADR-0014)", () => {
   it("같은 시드면 같은 난수", () => {
@@ -60,5 +60,23 @@ describe("구슬 추첨 (FR-16, ADR-0008, ADR-0014)", () => {
         expect(b.x).toBeLessThan(w.course.width + 1);
       }
     }
+  });
+
+  it("당첨 규칙: 마지막 구슬이면 순서를 뒤집고, 한 개만 남을 때 정해진다", () => {
+    expect(winOrder([2, 0, 1], "first")).toEqual([2, 0, 1]);
+    expect(winOrder([2, 0, 1], "last")).toEqual([1, 0, 2]);
+    const w = createWorld(3, 11);
+    expect(winnerDecided(w, "first")).toBe(false);
+    w.balls[0].finishedAt = 10;
+    expect(winnerDecided(w, "first")).toBe(true);
+    expect(winnerDecided(w, "last")).toBe(false);
+    w.balls[1].finishedAt = 20;
+    expect(winnerDecided(w, "last")).toBe(true);
+  });
+
+  it("구슬 60개(배수 최대)도 시간 안에 모두 도착한다", () => {
+    const r = simulate(60, 31337);
+    expect(r.steps).toBeLessThan(MAX_STEPS);
+    expect(new Set(r.order).size).toBe(60);
   });
 });
