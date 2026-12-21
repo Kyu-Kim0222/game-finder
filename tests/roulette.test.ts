@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MAX_STEPS, buildCourse, createWorld, mulberry32, simulate } from "@/lib/roulette/sim";
+import { MAX_STEPS, buildCourse, createWorld, isDone, mulberry32, simulate, stepWorld } from "@/lib/roulette/sim";
 
-describe("구슬 추첨 (FR-16, ADR-0008)", () => {
+describe("구슬 추첨 (FR-16, ADR-0008, ADR-0014)", () => {
   it("같은 시드면 같은 난수", () => {
     const a = mulberry32(42);
     const b = mulberry32(42);
@@ -31,5 +31,34 @@ describe("구슬 추첨 (FR-16, ADR-0008)", () => {
     expect(c.pegs.length).toBeGreaterThan(50);
     expect(c.finishY).toBeLessThan(c.height);
     expect(createWorld(3, 5).balls).toHaveLength(3);
+  });
+
+  it("코스: 회전 막대·범퍼·구간이 있고, 같은 시드면 같은 코스", () => {
+    const c = buildCourse(77);
+    expect(c.rotors.length).toBeGreaterThanOrEqual(3);
+    expect(c.pegs.some((p) => p.bumper)).toBe(true);
+    expect(c.sections.map((s) => s.name)).toEqual(expect.arrayContaining(["출발", "풍차", "범퍼", "회전문"]));
+    expect(buildCourse(77)).toEqual(c);
+  });
+
+  it("회전 막대는 돌아도 길이가 변하지 않는다", () => {
+    const w = createWorld(2, 3);
+    const before = w.course.rotors.map((r) => ({ ax: r.ax, ay: r.ay }));
+    for (let i = 0; i < 2000; i++) stepWorld(w);
+    w.course.rotors.forEach((r, i) => {
+      expect(Math.abs(r.ax * r.ax + r.ay * r.ay - 1)).toBeLessThan(1e-9);
+      expect(r.ax !== before[i].ax || r.ay !== before[i].ay).toBe(true);
+    });
+  });
+
+  it("구슬이 코스 밖으로 빠지지 않는다", () => {
+    const w = createWorld(12, 4242);
+    while (!isDone(w)) {
+      stepWorld(w);
+      for (const b of w.balls) {
+        expect(b.x).toBeGreaterThan(-1);
+        expect(b.x).toBeLessThan(w.course.width + 1);
+      }
+    }
   });
 });
