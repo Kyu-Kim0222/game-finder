@@ -32,6 +32,12 @@ export type Member = { id: string; name: string; host: boolean; online: boolean;
 export type TasteBasis = "none" | "host" | "all";
 export type Phase = "setup" | "picking" | "spinning" | "done";
 export type SpinBall = { appid: number; name: string; headerImage: string; by: string };
+/** 구슬 추첨 당첨 규칙 (ADR-0014): 먼저 들어온 구슬 / 마지막에 들어온 구슬 */
+export type WinRule = "first" | "last";
+/** 구슬 배수: 고른 게임마다 구슬을 이만큼 넣는다 */
+export const MARBLE_MULTIPLIERS = [1, 2, 3, 4, 5, 10] as const;
+/** 구슬이 너무 많으면 코스가 막히므로 전체 개수에 상한을 둔다 */
+export const MAX_MARBLES = 60;
 /** 미니게임 (FR-17): 구슬·룰렛·사다리는 게임을 뽑고, 도둑잡기는 이긴 사람의 게임을 한다 */
 export type DrawKind = "marble" | "wheel" | "ladder" | "oldMaid" | "reaction" | "upDown";
 /** 사람끼리 겨루는 미니게임 (이긴 사람이 고른 게임) */
@@ -60,7 +66,7 @@ export type RoomState = {
   /** 참여자 ID → 고른 appid 목록 (여럿이면 1개, 혼자면 여러 개) */
   picks: Record<string, number[]>;
   /** 진행 중이거나 끝난 미니게임. balls는 고른 것마다 하나(도둑잡기는 사람마다 하나) */
-  spin: { kind?: DrawKind; seed: number; balls: SpinBall[]; round: number } | null;
+  spin: { kind?: DrawKind; seed: number; balls: SpinBall[]; round: number; winRule?: WinRule; multiplier?: number } | null;
   /** 도둑잡기 진행 상태 (방장이 규칙대로 바꾼다) */
   oldMaid?: OldMaid | null;
   /** 반응속도 대결 진행 상태 */
@@ -75,7 +81,7 @@ export type RoomAction =
   | { type: "setCandidates"; query: string; candidates: RoomGame[]; basis?: TasteBasis; signatures?: { name: string; features: string[] }[] }
   | { type: "linkSteam"; id: string; steam: SteamSummary | null }
   | { type: "pick"; id: string; appid: number }
-  | { type: "startSpin"; seed: number; kind?: DrawKind }
+  | { type: "startSpin"; seed: number; kind?: DrawKind; multiplier?: number; winRule?: WinRule }
   | { type: "omDraw"; id: string; index: number }
   | { type: "react"; id: string; ms: number }
   | { type: "udGuess"; id: string; n: number }
@@ -103,6 +109,13 @@ const onlineCount = (s: RoomState) => s.members.filter((m) => m.online).length;
 export const isSolo = (s: RoomState) => onlineCount(s) <= 1;
 
 /** 고른 것으로 구슬 목록을 만든다: 참여자 순서대로, 한 번 고를 때마다 구슬 1개 */
+/** 구슬 배수를 허용 범위로 맞춘다: 1 이상, 전체가 MAX_MARBLES를 넘지 않게 */
+export function clampMultiplier(m: number | undefined, base: number): number {
+  const n = Number.isFinite(m) ? Math.floor(m as number) : 1;
+  const cap = base > 0 ? Math.max(1, Math.floor(MAX_MARBLES / base)) : 1;
+  return Math.min(Math.max(1, n), cap);
+}
+
 export function ballsFromPicks(s: RoomState): SpinBall[] {
   const byId = new Map(s.candidates.map((g) => [g.appid, g]));
   const balls: SpinBall[] = [];
@@ -203,9 +216,14 @@ export function roomReducer(s: RoomState, a: RoomAction): RoomState {
         const oldMaid = createOldMaid(people, seed);
         return { ...next, oldMaid, phase: isOver(oldMaid) ? "done" : "spinning" };
       }
-      const balls = ballsFromPicks(s);
-      if (balls.length === 0) return s;
-      return { ...s, ...cleared, phase: "spinning", spin: { kind, seed, balls, round } };
+      const picked = ballsFromPicks(s);
+      if (picked.length === 0) return s;
+      if (kind !== "marble") return { ...s, ...cleared, phase: "spinning", spin: { kind, seed, balls: picked, round } };
+      // 구슬 추첨: 고른 게임마다 배수만큼 구슬을 넣고, 당첨 규칙을 함께 보낸다 (ADR-0014)
+      const multiplier = clampMultiplier(a.multiplier, picked.length);
+      const balls = picked.flatMap((b) => Array.from({ length: multiplier }, () => b));
+      const winRule: WinRule = a.winRule === "last" ? "last" : "first";
+      return { ...s, ...cleared, phase: "spinning", spin: { kind, seed, balls, round, winRule, multiplier } };
     }
     case "omDraw": {
       if (s.phase !== "spinning" || !s.oldMaid) return s;

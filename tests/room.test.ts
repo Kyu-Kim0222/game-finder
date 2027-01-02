@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_MARBLES,
   MAX_MEMBERS,
+  clampMultiplier,
   ballsFromPicks,
   initialRoom,
   isRoomCode,
@@ -134,6 +136,35 @@ describe("추첨 흐름 (FR-16)", () => {
     expect(roomReducer(s, { type: "pick", id: "f2", appid: 2 }).picks.f2).toBeUndefined();
     s = run([{ type: "finish" }, { type: "resetPicks" }], s);
     expect(s).toMatchObject({ phase: "picking", picks: {}, spin: null });
+  });
+});
+
+describe("구슬 배수와 당첨 규칙 (FR-16, ADR-0014)", () => {
+  const two = [...threeFriends, { type: "pick", id: "host", appid: 1 }, { type: "pick", id: "f1", appid: 2 }] as RoomAction[];
+
+  it("배수 4면 게임마다 구슬 4개씩, 규칙도 함께 보낸다", () => {
+    const s = run([...two, { type: "startSpin", seed: 5, multiplier: 4, winRule: "last" }]);
+    expect(s.spin?.balls).toHaveLength(8);
+    expect(s.spin?.balls.filter((b) => b.appid === 1)).toHaveLength(4);
+    expect(s.spin).toMatchObject({ multiplier: 4, winRule: "last" });
+  });
+
+  it("기본은 ×1, 먼저 들어온 구슬", () => {
+    const s = run([...two, { type: "startSpin", seed: 5 }]);
+    expect(s.spin).toMatchObject({ multiplier: 1, winRule: "first" });
+    expect(s.spin?.balls).toHaveLength(2);
+  });
+
+  it("배수는 1 이상, 전체 구슬이 상한을 넘지 않게 줄인다", () => {
+    expect(clampMultiplier(0, 3)).toBe(1);
+    expect(clampMultiplier(10, 3)).toBe(10);
+    expect(clampMultiplier(10, 8)).toBe(Math.floor(MAX_MARBLES / 8));
+    expect(clampMultiplier(Number.NaN, 2)).toBe(1);
+  });
+
+  it("다른 미니게임에는 배수가 붙지 않는다", () => {
+    const s = run([...two, { type: "startSpin", seed: 5, kind: "wheel", multiplier: 4 }]);
+    expect(s.spin?.balls).toHaveLength(2);
   });
 });
 

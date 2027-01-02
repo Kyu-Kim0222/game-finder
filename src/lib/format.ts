@@ -43,3 +43,12 @@ export function dateTimeKo(iso: string | null): string {
     minute: "2-digit",
   });
 }
+
+/** 결과 표의 인원 칸용 짧은 문구 (예: "최대 4명", "서버 200명", "싱글") */
+export function playersShort(g: Game): string {
+  if (!hasMultiplayer(g)) return "싱글";
+  const on = g.multiplayer.onlineMaxPlayers;
+  if (on) return on > SERVER_SCALE_PLAYERS ? `서버 ${on}명` : `최대 ${on}명`;
+  if (g.multiplayer.localMaxPlayers) return `로컬 ${g.multiplayer.localMaxPlayers}명`;
+  return "정보 없음";
+}
